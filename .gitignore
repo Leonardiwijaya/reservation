@@ -1,0 +1,30 @@
+
+# Environment variables / secrets
+.env
+.env.*
+!.env.example
+
+# Air hot reload
+tmp/
+
+# Build output
+bin/
+dist/
+*.exe
+*.out
+*.test
+
+# Logs
+*.log
+
+# IDE / editor
+.idea/
+.vscode/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Private keys and certificates
+*.pem
+*.key

@@ -1,0 +1,22 @@
+package route
+
+import (
+	"reservation/internal/config"
+	"reservation/internal/middleware"
+
+	"gorm.io/gorm"
+
+	"github.com/gin-gonic/gin"
+)
+
+func SetupRouter(db *gorm.DB, cfg config.Config) *gin.Engine {
+	router := gin.Default()
+
+	router.Use(middleware.RequestID())
+	api := router.Group("/api")
+
+	SetupAuthRoutes(api, db, cfg.JWTSecret)
+	SetupBookingRoutes(api, db, cfg.JWTSecret)
+
+	return router
+}
