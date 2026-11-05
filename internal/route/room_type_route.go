@@ -1,0 +1,51 @@
+package route
+
+import (
+	"reservation/internal/handler"
+	"reservation/internal/middleware"
+	"reservation/internal/repository"
+	"reservation/internal/service"
+	"reservation/internal/validation"
+
+	"github.com/gin-gonic/gin"
+	"gorm.io/gorm"
+)
+
+func SetupRoomTypeRoutes(router *gin.RouterGroup, db *gorm.DB, jwtSecret string) {
+	roomTypeRepository := repository.NewRoomTypeRepository(db)
+	roomTypeService := service.NewRoomTypeService(roomTypeRepository)
+	roomTypeHandler := handler.NewRoomTypeHandler(roomTypeService)
+
+	roomTypes := router.Group("/room-types")
+
+	roomTypes.GET(
+		"/",
+		middleware.ValidateQuery[validation.RoomTypeListQuery](),
+		roomTypeHandler.Index,
+	)
+
+	roomTypes.GET(
+		"/:id",
+		middleware.ValidateURI[validation.RoomTypeIDParam](),
+		roomTypeHandler.Show,
+	)
+
+	roomTypes.POST(
+		"/",
+		middleware.ValidateJSON[validation.StoreRoomTypeRequest](),
+		roomTypeHandler.Store,
+	)
+
+	roomTypes.PUT(
+		"/:id",
+		middleware.ValidateURI[validation.RoomTypeIDParam](),
+		middleware.ValidateJSON[validation.UpdateRoomTypeRequest](),
+		roomTypeHandler.Update,
+	)
+
+	roomTypes.DELETE(
+		"/:id",
+		middleware.ValidateURI[validation.RoomTypeIDParam](),
+		roomTypeHandler.Delete,
+	)
+}
