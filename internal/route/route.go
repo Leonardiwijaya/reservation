@@ -17,6 +17,8 @@ func SetupRouter(db *gorm.DB, cfg config.Config) *gin.Engine {
 
 	SetupAuthRoutes(api, db, cfg.JWTSecret)
 	SetupBookingRoutes(api, db, cfg.JWTSecret)
+	SetupRoomTypeRoutes(api, db, cfg.JWTSecret)
+	SetupRoomRoutes(api, db, cfg.JWTSecret)
 
 	return router
 }
