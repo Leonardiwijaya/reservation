@@ -12,9 +12,11 @@ import (
 	"reservation/internal/database"
 	"reservation/internal/logger"
 	"reservation/internal/route"
+	"reservation/internal/validation"
 )
 
 func main() {
+	validation.RegisterFieldNames()
 
 	cfg, err := config.Load()
 	if err != nil {

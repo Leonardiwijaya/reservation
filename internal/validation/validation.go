@@ -6,6 +6,9 @@ import (
 	"fmt"
 	"strings"
 
+	"reflect"
+
+	"github.com/gin-gonic/gin/binding"
 	"github.com/go-playground/validator/v10"
 )
 
@@ -50,4 +53,22 @@ func FormatErrors(err error) map[string]string {
 
 	fields["body"] = "Invalid request format"
 	return fields
+}
+
+func RegisterFieldNames() {
+	if v, ok := binding.Validator.Engine().(*validator.Validate); ok {
+		v.RegisterTagNameFunc(func(field reflect.StructField) string {
+			name := strings.SplitN(field.Tag.Get("form"), ",", 2)[0]
+
+			if name == "" {
+				name = strings.SplitN(field.Tag.Get("json"), ",", 2)[0]
+			}
+
+			if name == "" {
+				name = strings.SplitN(field.Tag.Get("uri"), ",", 2)[0]
+			}
+
+			return name
+		})
+	}
 }
