@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"reservation/internal/model"
+	"time"
 
 	"gorm.io/gorm"
 )
@@ -146,4 +147,23 @@ func (r *RoomRepository) Count(ctx context.Context) (int, error) {
 	}
 
 	return total, nil
+}
+
+func (r *RoomRepository) CheckAvailibility(ctx context.Context, id string, checkIn time.Time, checkOut time.Time) (bool, error) {
+	var available bool
+
+	err := r.sqlDB.QueryRowContext(ctx, `SELECT EXISTS (
+		SELECT 1
+		FROM bookings
+		WHERE room_id = $1
+		AND status IN ('pending', 'confirmed')
+		AND check_in < $3
+		AND check_out > $2
+	);`, id, checkIn, checkOut).Scan(&available)
+
+	if err != nil {
+		return false, err
+	}
+
+	return !available, nil
 }

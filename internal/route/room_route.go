@@ -48,4 +48,6 @@ func SetupRoomRoutes(router *gin.RouterGroup, db *gorm.DB, jwtSecret string) {
 		middleware.ValidateURI[validation.RoomIDParam](),
 		roomHandler.Delete,
 	)
+
+	rooms.GET("/:id/availability", middleware.ValidateURI[validation.RoomIDParam](), middleware.ValidateQuery[validation.RoomAvailabilityQuery](), roomHandler.CheckAvailability)
 }

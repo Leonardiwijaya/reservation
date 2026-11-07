@@ -175,3 +175,39 @@ func (h *RoomHandler) Delete(c *gin.Context) {
 		"message": "room deleted",
 	})
 }
+
+func (h *RoomHandler) CheckAvailability(c *gin.Context) {
+	req, ok := getValidatedRequest[validation.RoomIDParam](c)
+	if !ok {
+		return
+	}
+
+	queryReq, ok := getValidatedRequest[validation.RoomAvailabilityQuery](c)
+	if !ok {
+		return
+	}
+
+	available, err := h.roomService.CheckAvailibility(c.Request.Context(), req.ID, queryReq.CheckIn, queryReq.CheckOut)
+
+	if err != nil {
+		handleServiceError(
+			c,
+			err,
+			"failed to check room availibility",
+			"room not found",
+		)
+		return
+	}
+
+	data := map[string]any{
+		"room_id":   req.ID,
+		"available": available,
+		"check_in":  queryReq.CheckIn,
+		"check_out": queryReq.CheckOut,
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"data":    data,
+		"message": "room availability checked",
+	})
+}
