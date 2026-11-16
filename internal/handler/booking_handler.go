@@ -6,7 +6,6 @@ import (
 	"reservation/internal/model"
 	"reservation/internal/pagination"
 	"reservation/internal/repository"
-	"reservation/internal/response"
 	"reservation/internal/service"
 	"reservation/internal/validation"
 
@@ -59,11 +58,6 @@ func (h *BookingHandler) GetBookings(c *gin.Context) {
 func (h *BookingHandler) GetBookingByID(c *gin.Context) {
 	req, ok := getValidatedRequest[validation.BookingIDParam](c)
 	if !ok {
-		return
-	}
-
-	if !validation.IsValidUUID(req.ID) {
-		response.Error(c, http.StatusBadRequest, "invalid booking id")
 		return
 	}
 
