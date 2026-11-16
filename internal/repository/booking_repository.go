@@ -3,10 +3,19 @@ package repository
 import (
 	"context"
 	"database/sql"
+	"errors"
+	"fmt"
 	"reservation/internal/model"
+	"time"
 
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
+
+var ErrRoomUnavailable = errors.New("room is not available")
+var ErrInvalidBookingStatusTransition = errors.New("invalid booking status transition")
+var ErrBookingNotReschedulable = errors.New("booking cannot be rescheduled")
+var ErrBookingCancellationNotAllowed = errors.New("booking cancellation not allowed")
 
 type BookingRepository struct {
 	db    *gorm.DB
@@ -33,14 +42,10 @@ func NewBookingRepository(db *gorm.DB) *BookingRepository {
 	}
 }
 
-func (r *BookingRepository) Create(ctx context.Context, booking *model.Booking) error {
-	return r.db.WithContext(ctx).Create(booking).Error
-}
-
 func (r *BookingRepository) FindAll(ctx context.Context, filter BookingFilter) ([]model.Booking, error) {
 	query := `
         SELECT id, room_id, user_id, check_in, check_out,
-               status, created_at, updated_at
+               status, expires_at, created_at, updated_at
         FROM bookings
         WHERE user_id = $1 and ($2 = '' OR status = $2)
         ORDER BY created_at DESC, id DESC
@@ -72,6 +77,7 @@ func (r *BookingRepository) FindAll(ctx context.Context, filter BookingFilter) (
 			&booking.CheckIn,
 			&booking.CheckOut,
 			&booking.Status,
+			&booking.ExpiresAt,
 			&booking.CreatedAt,
 			&booking.UpdatedAt,
 		); err != nil {
@@ -121,25 +127,148 @@ func (r *BookingRepository) FindByID(ctx context.Context, id string, userID stri
 	return &booking, nil
 }
 
+func (r *BookingRepository) Create(ctx context.Context, booking *model.Booking) error {
+	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		// 1. Lock room
+		var roomStatus string
+
+		err := tx.Raw(`
+            SELECT status
+            FROM rooms
+            WHERE id = ?
+            FOR UPDATE
+        `, booking.RoomID).Row().Scan(&roomStatus)
+
+		if err != nil {
+			return err
+		}
+
+		// 2. Check room operational status
+		if roomStatus != "available" {
+			return ErrRoomUnavailable
+		}
+
+		// 3. Check overlapping bookings
+		var hasOverlap bool
+
+		err = tx.Raw(`
+			SELECT EXISTS (
+				SELECT 1
+				FROM bookings
+				WHERE room_id = ?
+				AND (
+					status = 'confirmed'
+					OR (
+						status = 'pending'
+						AND expires_at > NOW()
+					)
+				)
+				AND check_in < ?
+				AND check_out > ?
+			)
+        `, booking.RoomID, booking.CheckOut, booking.CheckIn).Scan(&hasOverlap).Error
+
+		if err != nil {
+			return err
+		}
+
+		if hasOverlap {
+			return ErrRoomUnavailable
+		}
+		fmt.Println(booking)
+
+		// 4. Create booking
+		return tx.Create(booking).Error
+	})
+}
+
 func (r *BookingRepository) Update(ctx context.Context, booking *model.Booking, userID string) error {
-	result := r.db.WithContext(ctx).Model(&model.Booking{}).
-		Where("id = ? and user_id = ?", booking.ID, userID).
-		Updates(map[string]interface{}{
+	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		// 1. Lock booking dan pastikan booking milik user
+		var current model.Booking
+
+		if err := tx.
+			Clauses(clause.Locking{Strength: "UPDATE"}).
+			Where("id = ? AND user_id = ?", booking.ID, userID).
+			First(&current).Error; err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return sql.ErrNoRows
+			}
+
+			return err
+		}
+
+		// 2. Pastikan booking masih boleh diubah
+		if current.Status != model.BookingStatusPending &&
+			current.Status != model.BookingStatusConfirmed {
+			return ErrBookingNotReschedulable
+		}
+
+		if current.Status == model.BookingStatusPending {
+			if current.ExpiresAt == nil || !current.ExpiresAt.After(time.Now()) {
+				return ErrBookingNotReschedulable
+			}
+		}
+
+		// 3. Lock kamar tujuan
+		var roomStatus string
+
+		err := tx.Raw(`
+            SELECT status
+            FROM rooms
+            WHERE id = ?
+            FOR UPDATE
+        `, booking.RoomID).Row().Scan(&roomStatus)
+
+		if err != nil {
+			return err
+		}
+
+		if roomStatus != "available" {
+			return ErrRoomUnavailable
+		}
+
+		// 4. Periksa booking yang bentrok
+		var hasOverlap bool
+
+		err = tx.Raw(`
+            SELECT EXISTS (
+                SELECT 1
+                FROM bookings
+                WHERE room_id = ?
+                  AND id != ?
+                  AND (
+                      status = 'confirmed'
+                      OR (
+                          status = 'pending'
+                          AND expires_at > NOW()
+                      )
+                  )
+                  AND check_in < ?
+                  AND check_out > ?
+            )
+        `,
+			booking.RoomID,
+			booking.ID,
+			booking.CheckOut,
+			booking.CheckIn,
+		).Scan(&hasOverlap).Error
+
+		if err != nil {
+			return err
+		}
+
+		if hasOverlap {
+			return ErrRoomUnavailable
+		}
+
+		// 5. Update booking
+		return tx.Model(&current).Updates(map[string]interface{}{
 			"room_id":   booking.RoomID,
 			"check_in":  booking.CheckIn,
 			"check_out": booking.CheckOut,
-			"status":    booking.Status,
-		})
-
-	if result.Error != nil {
-		return result.Error
-	}
-
-	if result.RowsAffected == 0 {
-		return sql.ErrNoRows
-	}
-
-	return nil
+		}).Error
+	})
 }
 
 func (r *BookingRepository) Delete(ctx context.Context, id string, userID string) error {
@@ -169,4 +298,74 @@ func (r *BookingRepository) Count(ctx context.Context, filter BookingFilter) (in
 	}
 
 	return total, nil
+}
+
+func (r *BookingRepository) UpdateStatus(ctx context.Context, id string, userID string, newStatus string) error {
+	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var booking model.Booking
+
+		if err := tx.
+			Clauses(clause.Locking{Strength: "UPDATE"}).
+			Where("id = ? AND user_id = ?", id, userID).
+			First(&booking).Error; err != nil {
+			return err
+		}
+
+		if !model.CanTransitionBookingStatus(booking.Status, newStatus) {
+			return ErrInvalidBookingStatusTransition
+		}
+
+		if booking.Status == model.BookingStatusConfirmed &&
+			newStatus == model.BookingStatusCancelled {
+
+			var checkInStarted bool
+
+			if err := tx.Raw(`
+				SELECT check_in <= CURRENT_DATE
+				FROM bookings
+				WHERE id = ?
+			`, booking.ID).Scan(&checkInStarted).Error; err != nil {
+				return err
+			}
+
+			if checkInStarted {
+				return ErrBookingCancellationNotAllowed
+			}
+		}
+
+		return tx.Model(&booking).
+			Update("status", newStatus).Error
+	})
+}
+
+func (r *BookingRepository) ExpirePendingBookings(ctx context.Context) (int64, error) {
+	result := r.db.WithContext(ctx).
+		Model(&model.Booking{}).
+		Where(
+			"status = ? AND expires_at IS NOT NULL AND expires_at <= NOW()",
+			model.BookingStatusPending,
+		).
+		Update("status", model.BookingStatusCancelled)
+
+	if result.Error != nil {
+		return 0, result.Error
+	}
+
+	return result.RowsAffected, nil
+}
+
+func (r *BookingRepository) CompleteBookings(ctx context.Context) (int64, error) {
+	result := r.db.WithContext(ctx).
+		Model(&model.Booking{}).
+		Where(
+			"status = ? AND check_out < CURRENT_DATE",
+			model.BookingStatusConfirmed,
+		).
+		Update("status", model.BookingStatusCompleted)
+
+	if result.Error != nil {
+		return 0, result.Error
+	}
+
+	return result.RowsAffected, nil
 }

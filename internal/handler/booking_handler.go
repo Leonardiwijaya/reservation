@@ -1,8 +1,6 @@
 package handler
 
 import (
-	"database/sql"
-	"errors"
 	"net/http"
 	"reservation/internal/middleware"
 	"reservation/internal/model"
@@ -11,26 +9,12 @@ import (
 	"reservation/internal/response"
 	"reservation/internal/service"
 	"reservation/internal/validation"
-	"time"
 
 	"github.com/gin-gonic/gin"
 )
 
 type BookingHandler struct {
 	bookingService *service.BookingService
-}
-
-type CreateBookingRequest struct {
-	RoomID   string `json:"room_id" binding:"required"`
-	CheckIn  string `json:"check_in" binding:"required"`
-	CheckOut string `json:"check_out" binding:"required"`
-}
-
-type UpdateBookingRequest struct {
-	RoomID   string `json:"room_id" binding:"required"`
-	CheckIn  string `json:"check_in" binding:"required"`
-	CheckOut string `json:"check_out" binding:"required"`
-	Status   string `json:"status" binding:"required"`
 }
 
 func NewBookingHandler(bookingService *service.BookingService) *BookingHandler {
@@ -40,38 +24,29 @@ func NewBookingHandler(bookingService *service.BookingService) *BookingHandler {
 }
 
 func (h *BookingHandler) GetBookings(c *gin.Context) {
-	query, err := validation.ParseBookingListQuery(c.Request.URL.Query())
-	if err != nil {
-		response.Error(c, http.StatusBadRequest, err.Error())
+	userID := middleware.GetUserID(c)
+	req, ok := getValidatedRequest[validation.BookingListQuery](c)
+	if !ok {
 		return
 	}
 
-	userID := middleware.GetUserID(c)
-	params := pagination.NewParams(query.Page, query.Limit)
+	params := pagination.NewParams(req.Page, req.Limit)
 
 	filter := repository.BookingFilter{
 		UserID: userID,
 		Page:   params.Page,
 		Limit:  params.Limit,
 		Offset: params.Offset,
-		Status: query.Status,
+		Status: req.Status,
 	}
 
 	bookings, metadata, err := h.bookingService.ListBookings(
 		c.Request.Context(),
 		filter,
 	)
-	if err != nil {
-		middleware.FromContext(c).Error(
-			"failed to retrieve bookings",
-			"error", err,
-		)
 
-		response.Error(
-			c,
-			http.StatusInternalServerError,
-			"failed to retrieve bookings",
-		)
+	if err != nil {
+		handleServiceError(c, err, "failed to retrieve bookings", "")
 		return
 	}
 
@@ -82,38 +57,24 @@ func (h *BookingHandler) GetBookings(c *gin.Context) {
 }
 
 func (h *BookingHandler) GetBookingByID(c *gin.Context) {
-	id := c.Param("id")
-	userID := middleware.GetUserID(c)
+	req, ok := getValidatedRequest[validation.BookingIDParam](c)
+	if !ok {
+		return
+	}
 
-	if !validation.IsValidUUID(id) {
+	if !validation.IsValidUUID(req.ID) {
 		response.Error(c, http.StatusBadRequest, "invalid booking id")
 		return
 	}
 
 	booking, err := h.bookingService.FindByID(
 		c.Request.Context(),
-		id,
-		userID,
+		req.ID,
+		middleware.GetUserID(c),
 	)
-	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			response.Error(
-				c,
-				http.StatusNotFound,
-				"booking not found",
-			)
-			return
-		}
 
-		middleware.FromContext(c).Error(
-			"failed to retrieve booking",
-			"error", err,
-		)
-		response.Error(
-			c,
-			http.StatusInternalServerError,
-			"failed to retrieve booking",
-		)
+	if err != nil {
+		handleServiceError(c, err, "failed to retrieve bookings", "room not found")
 		return
 	}
 
@@ -123,54 +84,22 @@ func (h *BookingHandler) GetBookingByID(c *gin.Context) {
 }
 
 func (h *BookingHandler) CreateBooking(c *gin.Context) {
-	var req CreateBookingRequest
 	userID := middleware.GetUserID(c)
+	req, ok := getValidatedRequest[validation.StoreBookingRequest](c)
 
-	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{
-			"message": "invalid request",
-		})
-		return
-	}
-
-	checkIn, err := time.Parse("http.StatusOK6-01-02", req.CheckIn)
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{
-			"message": "invalid check_in",
-		})
-		return
-	}
-
-	checkOut, err := time.Parse("http.StatusOK6-01-02", req.CheckOut)
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{
-			"message": "invalid check_out",
-		})
+	if !ok {
 		return
 	}
 
 	booking := &model.Booking{
 		UserID:   userID,
 		RoomID:   req.RoomID,
-		CheckIn:  checkIn,
-		CheckOut: checkOut,
+		CheckIn:  req.CheckIn,
+		CheckOut: req.CheckOut,
 	}
 
 	if err := h.bookingService.CreateBooking(c.Request.Context(), booking); err != nil {
-		if errors.Is(err, service.ErrInvalidInput) {
-			response.Error(c, http.StatusBadRequest, err.Error())
-			return
-		}
-
-		middleware.FromContext(c).Error(
-			"failed to create booking",
-			"error", err,
-		)
-		response.Error(
-			c,
-			http.StatusInternalServerError,
-			"failed to create booking",
-		)
+		handleServiceError(c, err, "failed to create booking", "")
 		return
 	}
 
@@ -180,67 +109,26 @@ func (h *BookingHandler) CreateBooking(c *gin.Context) {
 }
 
 func (h *BookingHandler) UpdateBooking(c *gin.Context) {
-	id := c.Param("id")
 	userID := middleware.GetUserID(c)
-
-	if !validation.IsValidUUID(id) {
-		response.Error(c, http.StatusBadRequest, "invalid booking id")
+	uriReq, ok := getValidatedRequest[validation.BookingIDParam](c)
+	if !ok {
 		return
 	}
 
-	var req UpdateBookingRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{
-			"message": "invalid request",
-		})
-		return
-	}
-
-	checkIn, err := time.Parse("http.StatusOK6-01-02", req.CheckIn)
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{
-			"message": "invalid check_in",
-		})
-		return
-	}
-
-	checkOut, err := time.Parse("http.StatusOK6-01-02", req.CheckOut)
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{
-			"message": "invalid check_out",
-		})
+	req, ok := getValidatedRequest[validation.UpdateBookingRequest](c)
+	if !ok {
 		return
 	}
 
 	booking := &model.Booking{
-		ID:       id,
+		ID:       uriReq.ID,
 		RoomID:   req.RoomID,
-		CheckIn:  checkIn,
-		CheckOut: checkOut,
-		Status:   req.Status,
+		CheckIn:  req.CheckIn,
+		CheckOut: req.CheckOut,
 	}
 
 	if err := h.bookingService.UpdateBooking(c.Request.Context(), booking, userID); err != nil {
-
-		if errors.Is(err, service.ErrInvalidInput) {
-			response.Error(c, http.StatusBadRequest, err.Error())
-			return
-		}
-
-		if errors.Is(err, sql.ErrNoRows) {
-			response.Error(c, http.StatusNotFound, "booking not found")
-			return
-		}
-
-		middleware.FromContext(c).Error(
-			"failed to update booking",
-			"error", err,
-		)
-		response.Error(
-			c,
-			http.StatusInternalServerError,
-			"failed to update booking",
-		)
+		handleServiceError(c, err, "failed to update booking", "booking not found")
 		return
 	}
 
@@ -250,38 +138,40 @@ func (h *BookingHandler) UpdateBooking(c *gin.Context) {
 }
 
 func (h *BookingHandler) DeleteBooking(c *gin.Context) {
-	id := c.Param("id")
 	userID := middleware.GetUserID(c)
-
-	if !validation.IsValidUUID(id) {
-		response.Error(c, http.StatusBadRequest, "invalid booking id")
+	req, ok := getValidatedRequest[validation.BookingIDParam](c)
+	if !ok {
 		return
 	}
 
-	if err := h.bookingService.DeleteBooking(c.Request.Context(), id, userID); err != nil {
-		if errors.Is(err, service.ErrInvalidInput) {
-			response.Error(c, http.StatusBadRequest, err.Error())
-			return
-		}
-
-		if errors.Is(err, sql.ErrNoRows) {
-			response.Error(c, http.StatusNotFound, "booking not found")
-			return
-		}
-
-		middleware.FromContext(c).Error(
-			"failed to delete booking",
-			"error", err,
-		)
-		response.Error(
-			c,
-			http.StatusInternalServerError,
-			"failed to delete booking",
-		)
+	if err := h.bookingService.DeleteBooking(c.Request.Context(), req.ID, userID); err != nil {
+		handleServiceError(c, err, "failed to delete booking", "booking not found")
 		return
 	}
 
 	c.JSON(http.StatusOK, gin.H{
 		"message": "booking deleted",
+	})
+}
+
+func (h *BookingHandler) UpdateBookingStatus(c *gin.Context) {
+	userID := middleware.GetUserID(c)
+	uriReq, ok := getValidatedRequest[validation.BookingIDParam](c)
+	if !ok {
+		return
+	}
+
+	req, ok := getValidatedRequest[validation.UpdateBookingStatusRequest](c)
+	if !ok {
+		return
+	}
+
+	if err := h.bookingService.UpdateBookingStatus(c.Request.Context(), uriReq.ID, userID, req.Status); err != nil {
+		handleServiceError(c, err, "failed to update booking status", "booking not found")
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"message": "booking status updated",
 	})
 }

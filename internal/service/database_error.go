@@ -3,12 +3,21 @@ package service
 import (
 	"errors"
 	"fmt"
+	"reservation/internal/repository"
 	"strings"
 
 	"github.com/jackc/pgx/v5/pgconn"
 )
 
 func TranslateDatabaseError(err error) error {
+	if errors.Is(err, repository.ErrRoomUnavailable) {
+		return fmt.Errorf("%w: room is not available for the selected dates", ErrConflict)
+	}
+
+	if errors.Is(err, repository.ErrBookingCancellationNotAllowed) {
+		return fmt.Errorf("%w: booking cancellation not allowed", ErrConflict)
+	}
+
 	var pgErr *pgconn.PgError
 
 	if !errors.As(err, &pgErr) {

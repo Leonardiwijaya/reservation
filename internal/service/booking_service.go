@@ -2,10 +2,12 @@ package service
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"reservation/internal/model"
 	"reservation/internal/pagination"
 	"reservation/internal/repository"
+	"time"
 )
 
 type BookingService struct {
@@ -16,58 +18,6 @@ func NewBookingService(bookingRepository *repository.BookingRepository) *Booking
 	return &BookingService{
 		bookingRepository: bookingRepository,
 	}
-}
-
-func (s *BookingService) CreateBooking(ctx context.Context, booking *model.Booking) error {
-	if booking.RoomID == "" {
-		return fmt.Errorf("%w: room_id is required", ErrInvalidInput)
-	}
-
-	if booking.UserID == "" {
-		return fmt.Errorf("%w: user_id is required", ErrInvalidInput)
-	}
-
-	if !booking.CheckOut.After(booking.CheckIn) {
-		return fmt.Errorf("%w: check_out must be after check_in", ErrInvalidInput)
-	}
-
-	booking.Status = "pending"
-
-	return s.bookingRepository.Create(ctx, booking)
-}
-
-func (s *BookingService) FindByID(ctx context.Context, id string, userID string) (*model.Booking, error) {
-	return s.bookingRepository.FindByID(ctx, id, userID)
-}
-
-func (s *BookingService) UpdateBooking(ctx context.Context, booking *model.Booking, userID string) error {
-	if booking.RoomID == "" {
-		return fmt.Errorf("%w: room_id is required", ErrInvalidInput)
-	}
-
-	if booking.CheckIn.IsZero() || booking.CheckOut.IsZero() {
-		return fmt.Errorf("%w: check_in and check_out are required", ErrInvalidInput)
-	}
-
-	if !booking.CheckOut.After(booking.CheckIn) {
-		return fmt.Errorf("%w: check_out must be after check_in", ErrInvalidInput)
-	}
-
-	if booking.Status != "pending" &&
-		booking.Status != "confirmed" &&
-		booking.Status != "cancelled" {
-		return fmt.Errorf("%w: invalid booking status", ErrInvalidInput)
-	}
-
-	return s.bookingRepository.Update(ctx, booking, userID)
-}
-
-func (s *BookingService) DeleteBooking(ctx context.Context, id string, userID string) error {
-	if id == "" {
-		return fmt.Errorf("%w: booking id is required", ErrInvalidInput)
-	}
-
-	return s.bookingRepository.Delete(ctx, id, userID)
 }
 
 func (s *BookingService) ListBookings(ctx context.Context, filter repository.BookingFilter) ([]model.Booking, pagination.Metadata, error) {
@@ -85,4 +35,77 @@ func (s *BookingService) ListBookings(ctx context.Context, filter repository.Boo
 	}
 
 	return bookings, pagination.NewMetadata(filter.Page, filter.Limit, total), nil
+}
+
+func (s *BookingService) FindByID(ctx context.Context, id string, userID string) (*model.Booking, error) {
+	return s.bookingRepository.FindByID(ctx, id, userID)
+}
+
+func (s *BookingService) CreateBooking(ctx context.Context, booking *model.Booking) error {
+	if !booking.CheckOut.After(booking.CheckIn) {
+		return fmt.Errorf("%w: check_out must be after check_in", ErrInvalidInput)
+	}
+
+	expiresAt := time.Now().Add(15 * time.Minute)
+	booking.ExpiresAt = &expiresAt
+
+	if err := s.bookingRepository.Create(ctx, booking); err != nil {
+		return TranslateDatabaseError(err)
+	}
+
+	return nil
+}
+
+func (s *BookingService) UpdateBooking(ctx context.Context, booking *model.Booking, userID string) error {
+	if !booking.CheckOut.After(booking.CheckIn) {
+		return fmt.Errorf("%w: check_out must be after check_in", ErrInvalidInput)
+	}
+
+	if err := s.bookingRepository.Update(ctx, booking, userID); err != nil {
+		if errors.Is(err, repository.ErrBookingNotReschedulable) {
+			return fmt.Errorf("%w: booking cannot be rescheduled", ErrInvalidInput)
+		}
+
+		return TranslateDatabaseError(err)
+	}
+
+	return nil
+}
+
+func (s *BookingService) DeleteBooking(ctx context.Context, id string, userID string) error {
+	if err := s.bookingRepository.Delete(ctx, id, userID); err != nil {
+		return TranslateDatabaseError(err)
+	}
+
+	return nil
+}
+
+func (s *BookingService) UpdateBookingStatus(ctx context.Context, id string, userID string, status string) error {
+	// if status != model.BookingStatusCancelled {
+	// 	return fmt.Errorf("%w: users can only cancel bookings", ErrInvalidInput)
+	// }
+
+	if err := s.bookingRepository.UpdateStatus(ctx, id, userID, status); err != nil {
+		return TranslateDatabaseError(err)
+	}
+
+	return nil
+}
+
+func (s *BookingService) ExpirePendingBookings(ctx context.Context) (int64, error) {
+	expiredCount, err := s.bookingRepository.ExpirePendingBookings(ctx)
+	if err != nil {
+		return 0, TranslateDatabaseError(err)
+	}
+
+	return expiredCount, nil
+}
+
+func (s *BookingService) CompleteBookings(ctx context.Context) (int64, error) {
+	completedCount, err := s.bookingRepository.CompleteBookings(ctx)
+	if err != nil {
+		return 0, TranslateDatabaseError(err)
+	}
+
+	return completedCount, nil
 }

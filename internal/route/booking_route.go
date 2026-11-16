@@ -5,6 +5,7 @@ import (
 	"reservation/internal/middleware"
 	"reservation/internal/repository"
 	"reservation/internal/service"
+	"reservation/internal/validation"
 
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
@@ -17,9 +18,11 @@ func SetupBookingRoutes(router *gin.RouterGroup, db *gorm.DB, jwtSecret string) 
 
 	booking := router.Group("/bookings")
 	booking.Use(middleware.AuthJWT(jwtSecret))
-	booking.POST("", bookingHandler.CreateBooking)
-	booking.GET("", bookingHandler.GetBookings)
-	booking.GET("/:id", bookingHandler.GetBookingByID)
-	booking.PUT("/:id", bookingHandler.UpdateBooking)
-	booking.DELETE("/:id", bookingHandler.DeleteBooking)
+	booking.GET("", middleware.ValidateQuery[validation.BookingListQuery](), bookingHandler.GetBookings)
+	booking.GET("/:id", middleware.ValidateQuery[validation.BookingIDParam](), bookingHandler.GetBookingByID)
+	booking.POST("", middleware.ValidateJSON[validation.StoreBookingRequest](), bookingHandler.CreateBooking)
+	booking.PUT("/:id", middleware.ValidateURI[validation.BookingIDParam](), middleware.ValidateJSON[validation.UpdateBookingRequest](), bookingHandler.UpdateBooking)
+	booking.DELETE("/:id", middleware.ValidateURI[validation.BookingIDParam](), bookingHandler.DeleteBooking)
+	booking.PATCH("/:id/status", middleware.ValidateURI[validation.BookingIDParam](), middleware.ValidateJSON[validation.UpdateBookingStatusRequest](), bookingHandler.UpdateBookingStatus)
+
 }
