@@ -187,13 +187,13 @@ func (h *RoomHandler) CheckAvailability(c *gin.Context) {
 		return
 	}
 
-	available, err := h.roomService.CheckAvailibility(c.Request.Context(), req.ID, queryReq.CheckIn, queryReq.CheckOut)
+	available, err := h.roomService.CheckAvailability(c.Request.Context(), req.ID, queryReq.CheckIn, queryReq.CheckOut)
 
 	if err != nil {
 		handleServiceError(
 			c,
 			err,
-			"failed to check room availibility",
+			"failed to check room availability",
 			"room not found",
 		)
 		return

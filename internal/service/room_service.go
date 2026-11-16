@@ -64,12 +64,12 @@ func (s *RoomService) ListRooms(ctx context.Context, filter repository.RoomFilte
 	return rooms, pagination.NewMetadata(filter.Page, filter.Limit, total), nil
 }
 
-func (s *RoomService) CheckAvailibility(ctx context.Context, id string, checkIn time.Time, checkOut time.Time) (bool, error) {
+func (s *RoomService) CheckAvailability(ctx context.Context, id string, checkIn time.Time, checkOut time.Time) (bool, error) {
 	if !checkOut.After(checkIn) {
 		return false, fmt.Errorf("%w: check_out must be after check_in", ErrInvalidInput)
 	}
 
-	available, err := s.roomRepository.CheckAvailibility(ctx, id, checkIn, checkOut)
+	available, err := s.roomRepository.CheckAvailability(ctx, id, checkIn, checkOut)
 
 	if err != nil {
 		return false, TranslateDatabaseError(err)
