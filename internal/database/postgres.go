@@ -35,3 +35,12 @@ func NewPostgres(dsn string) (*gorm.DB, error) {
 
 	return db, nil
 }
+
+func ClosePostgres(db *gorm.DB) error {
+	sqlDB, err := db.DB()
+	if err != nil {
+		return err
+	}
+
+	return sqlDB.Close()
+}

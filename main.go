@@ -1,18 +1,27 @@
 package main
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"log"
 	"log/slog"
+	"net/http"
 	"os"
+	"os/signal"
+	"syscall"
+	"time"
 
 	"github.com/joho/godotenv"
 
 	"reservation/internal/config"
 	"reservation/internal/database"
 	"reservation/internal/logger"
+	"reservation/internal/repository"
 	"reservation/internal/route"
+	"reservation/internal/service"
 	"reservation/internal/validation"
+	"reservation/internal/worker"
 )
 
 func main() {
@@ -36,13 +45,73 @@ func main() {
 		log.Fatal(err)
 	}
 
+	defer func() {
+		if err := database.ClosePostgres(db); err != nil {
+			slog.Error("failed to close database connection", "error", err)
+		}
+	}()
+
+	bookingRepository := repository.NewBookingRepository(db)
+	bookingService := service.NewBookingService(bookingRepository)
+
 	r := route.SetupRouter(db, cfg)
 
 	for _, route := range r.Routes() {
 		fmt.Println(route.Method, route.Path)
 	}
 
-	if err := r.Run(":8080"); err != nil {
-		log.Fatal(err)
+	ctx, stop := signal.NotifyContext(
+		context.Background(),
+		os.Interrupt,
+		syscall.SIGTERM,
+	)
+	defer stop()
+
+	bookingWorker := worker.NewBookingWorker(bookingService)
+
+	workerDone := make(chan struct{})
+
+	go func() {
+		defer close(workerDone)
+		bookingWorker.Start(ctx)
+	}()
+
+	server := &http.Server{
+		Addr:    ":8080",
+		Handler: r,
 	}
+
+	serverErr := make(chan error, 1)
+
+	go func() {
+		if err := server.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			serverErr <- err
+		}
+	}()
+
+	select {
+	case <-ctx.Done():
+		slog.Info("shutdown signal received")
+
+	case err := <-serverErr:
+		slog.Error("HTTP server error", "error", err)
+	}
+
+	shutdownCtx, cancel := context.WithTimeout(
+		context.Background(),
+		10*time.Second,
+	)
+	defer cancel()
+
+	if err := server.Shutdown(shutdownCtx); err != nil {
+		slog.Error("HTTP server shutdown error", "error", err)
+
+		if err := server.Close(); err != nil {
+			slog.Error("HTTP server close error", "error", err)
+		}
+	}
+
+	<-workerDone
+
+	slog.Info("application stopped")
 }
