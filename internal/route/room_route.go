@@ -17,7 +17,7 @@ func SetupRoomRoutes(router *gin.RouterGroup, db *gorm.DB, jwtSecret string) {
 	roomHandler := handler.NewRoomHandler(roomService)
 
 	rooms := router.Group("/rooms")
-
+	rooms.Use(middleware.AuthJWT(jwtSecret))
 	rooms.GET(
 		"/",
 		middleware.ValidateQuery[validation.RoomListQuery](),
