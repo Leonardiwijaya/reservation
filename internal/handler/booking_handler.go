@@ -55,6 +55,37 @@ func (h *BookingHandler) GetBookings(c *gin.Context) {
 	})
 }
 
+func (h *BookingHandler) GetAllBookings(c *gin.Context) {
+	req, ok := getValidatedRequest[validation.BookingListQuery](c)
+	if !ok {
+		return
+	}
+
+	params := pagination.NewParams(req.Page, req.Limit)
+
+	filter := repository.BookingFilter{
+		Page:   params.Page,
+		Limit:  params.Limit,
+		Offset: params.Offset,
+		Status: req.Status,
+	}
+
+	bookings, metadata, err := h.bookingService.ListBookings(
+		c.Request.Context(),
+		filter,
+	)
+
+	if err != nil {
+		handleServiceError(c, err, "failed to retrieve bookings", "")
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"data":       bookings,
+		"pagination": metadata,
+	})
+}
+
 func (h *BookingHandler) GetBookingByID(c *gin.Context) {
 	req, ok := getValidatedRequest[validation.BookingIDParam](c)
 	if !ok {
@@ -148,24 +179,38 @@ func (h *BookingHandler) DeleteBooking(c *gin.Context) {
 	})
 }
 
-func (h *BookingHandler) UpdateBookingStatus(c *gin.Context) {
+func (h *BookingHandler) CancelBooking(c *gin.Context) {
 	userID := middleware.GetUserID(c)
 	uriReq, ok := getValidatedRequest[validation.BookingIDParam](c)
 	if !ok {
 		return
 	}
 
-	req, ok := getValidatedRequest[validation.UpdateBookingStatusRequest](c)
-	if !ok {
-		return
-	}
-
-	if err := h.bookingService.UpdateBookingStatus(c.Request.Context(), uriReq.ID, userID, req.Status); err != nil {
+	if err := h.bookingService.CancelBooking(c.Request.Context(), uriReq.ID, userID); err != nil {
 		handleServiceError(c, err, "failed to update booking status", "booking not found")
 		return
 	}
 
 	c.JSON(http.StatusOK, gin.H{
-		"message": "booking status updated",
+		"message": "booking cancelled",
+	})
+}
+
+func (h *BookingHandler) CancelBookingByAdmin(c *gin.Context) {
+	uriReq, ok := getValidatedRequest[validation.BookingIDParam](c)
+	if !ok {
+		return
+	}
+
+	if err := h.bookingService.CancelBookingByAdmin(
+		c.Request.Context(),
+		uriReq.ID,
+	); err != nil {
+		handleServiceError(c, err, "failed to cancel booking", "booking not found")
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"message": "booking cancelled",
 	})
 }

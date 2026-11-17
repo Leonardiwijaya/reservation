@@ -33,10 +33,6 @@ type UpdateBookingRequest struct {
 	CheckOut time.Time `json:"check_out" binding:"required" time_format:"2006-01-02"`
 }
 
-type UpdateBookingStatusRequest struct {
-	Status string `json:"status" binding:"required,oneof=confirmed cancelled completed"`
-}
-
 // func ParseBookingListQuery(values url.Values) (BookingListQuery, error) {
 // 	page := 1
 // 	if rawPage := values.Get("page"); rawPage != "" {

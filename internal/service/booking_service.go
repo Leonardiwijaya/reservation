@@ -80,12 +80,20 @@ func (s *BookingService) DeleteBooking(ctx context.Context, id string, userID st
 	return nil
 }
 
-func (s *BookingService) UpdateBookingStatus(ctx context.Context, id string, userID string, status string) error {
-	// if status != model.BookingStatusCancelled {
-	// 	return fmt.Errorf("%w: users can only cancel bookings", ErrInvalidInput)
-	// }
+func (s *BookingService) CancelBooking(ctx context.Context, id string, userID string) error {
+	if err := s.bookingRepository.CancelBooking(ctx, id, userID); err != nil {
+		return TranslateDatabaseError(err)
+	}
 
-	if err := s.bookingRepository.UpdateStatus(ctx, id, userID, status); err != nil {
+	return nil
+}
+
+func (s *BookingService) CancelBookingByAdmin(ctx context.Context, id string) error {
+	if err := s.bookingRepository.CancelBookingByAdmin(ctx, id); err != nil {
+		if errors.Is(err, repository.ErrInvalidBookingStatusTransition) {
+			return fmt.Errorf("%w: booking cannot be cancelled", ErrInvalidInput)
+		}
+
 		return TranslateDatabaseError(err)
 	}
 

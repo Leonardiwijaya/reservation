@@ -47,7 +47,8 @@ func (r *BookingRepository) FindAll(ctx context.Context, filter BookingFilter) (
         SELECT id, room_id, user_id, check_in, check_out,
                status, expires_at, created_at, updated_at
         FROM bookings
-        WHERE user_id = $1 and ($2 = '' OR status = $2)
+		WHERE user_id = COALESCE(NULLIF($1, '')::uuid, user_id)
+		AND ($2 = '' OR status = $2)
         ORDER BY created_at DESC, id DESC
         LIMIT $3 OFFSET $4
     `
@@ -291,7 +292,8 @@ func (r *BookingRepository) Count(ctx context.Context, filter BookingFilter) (in
 	err := r.sqlDB.QueryRowContext(ctx, `
         SELECT COUNT(*)
         FROM bookings
-        WHERE user_id = $1 and ($2 = '' OR status = $2)
+        WHERE user_id = COALESCE(NULLIF($1, '')::uuid, user_id)
+  		AND ($2 = '' OR status = $2)
     `, filter.UserID, filter.Status).Scan(&total)
 	if err != nil {
 		return 0, err
@@ -300,7 +302,7 @@ func (r *BookingRepository) Count(ctx context.Context, filter BookingFilter) (in
 	return total, nil
 }
 
-func (r *BookingRepository) UpdateStatus(ctx context.Context, id string, userID string, newStatus string) error {
+func (r *BookingRepository) CancelBooking(ctx context.Context, id string, userID string) error {
 	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var booking model.Booking
 
@@ -311,12 +313,7 @@ func (r *BookingRepository) UpdateStatus(ctx context.Context, id string, userID 
 			return err
 		}
 
-		if !model.CanTransitionBookingStatus(booking.Status, newStatus) {
-			return ErrInvalidBookingStatusTransition
-		}
-
-		if booking.Status == model.BookingStatusConfirmed &&
-			newStatus == model.BookingStatusCancelled {
+		if booking.Status == model.BookingStatusConfirmed {
 
 			var checkInStarted bool
 
@@ -334,7 +331,27 @@ func (r *BookingRepository) UpdateStatus(ctx context.Context, id string, userID 
 		}
 
 		return tx.Model(&booking).
-			Update("status", newStatus).Error
+			Update("status", model.BookingStatusCancelled).Error
+	})
+}
+
+func (r *BookingRepository) CancelBookingByAdmin(ctx context.Context, id string) error {
+	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var booking model.Booking
+
+		if err := tx.
+			Clauses(clause.Locking{Strength: "UPDATE"}).
+			First(&booking, "id = ?", id).Error; err != nil {
+			return err
+		}
+
+		if booking.Status != model.BookingStatusPending &&
+			booking.Status != model.BookingStatusConfirmed {
+			return ErrInvalidBookingStatusTransition
+		}
+
+		return tx.Model(&booking).
+			Update("status", model.BookingStatusCancelled).Error
 	})
 }
 
