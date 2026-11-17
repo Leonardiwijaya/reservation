@@ -64,6 +64,7 @@ func (s *AuthService) Register(
 		Name:     name,
 		Email:    email,
 		Password: string(hashedPassword),
+		Role:     model.UserRoleCustomer,
 	}
 
 	if err := s.userRepository.Create(ctx, user); err != nil {
@@ -92,7 +93,7 @@ func (s *AuthService) Login(ctx context.Context, email string, password string) 
 		return nil, "", ErrInvalidCredentials
 	}
 
-	accessToken, err := s.jwtService.GenerateAccessToken(user.ID)
+	accessToken, err := s.jwtService.GenerateAccessToken(user.ID, user.Role)
 	if err != nil {
 		return nil, "", err
 	}

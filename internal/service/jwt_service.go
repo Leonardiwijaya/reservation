@@ -17,15 +17,23 @@ func NewJWTService(secret string) *JWTService {
 	}
 }
 
-func (s *JWTService) GenerateAccessToken(userID string) (string, error) {
+type AccessTokenClaims struct {
+	Role string `json:"role"`
+	jwt.RegisteredClaims
+}
+
+func (s *JWTService) GenerateAccessToken(userID string, role string) (string, error) {
 	if len(s.secret) == 0 {
 		return "", errors.New("JWT secret is required")
 	}
 
-	claims := jwt.RegisteredClaims{
-		Subject:   userID,
-		IssuedAt:  jwt.NewNumericDate(time.Now()),
-		ExpiresAt: jwt.NewNumericDate(time.Now().Add(15 * time.Minute)),
+	claims := AccessTokenClaims{
+		Role: role,
+		RegisteredClaims: jwt.RegisteredClaims{
+			Subject:   userID,
+			IssuedAt:  jwt.NewNumericDate(time.Now()),
+			ExpiresAt: jwt.NewNumericDate(time.Now().Add(15 * time.Minute)),
+		},
 	}
 
 	token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
