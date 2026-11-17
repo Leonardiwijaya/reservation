@@ -3,6 +3,7 @@ package route
 import (
 	"reservation/internal/handler"
 	"reservation/internal/middleware"
+	"reservation/internal/model"
 	"reservation/internal/repository"
 	"reservation/internal/service"
 	"reservation/internal/validation"
@@ -32,12 +33,14 @@ func SetupRoomTypeRoutes(router *gin.RouterGroup, db *gorm.DB, jwtSecret string)
 
 	roomTypes.POST(
 		"/",
+		middleware.RequireRole(model.UserRoleAdmin),
 		middleware.ValidateJSON[validation.StoreRoomTypeRequest](),
 		roomTypeHandler.Store,
 	)
 
 	roomTypes.PUT(
 		"/:id",
+		middleware.RequireRole(model.UserRoleAdmin),
 		middleware.ValidateURI[validation.RoomTypeIDParam](),
 		middleware.ValidateJSON[validation.UpdateRoomTypeRequest](),
 		roomTypeHandler.Update,
@@ -45,6 +48,7 @@ func SetupRoomTypeRoutes(router *gin.RouterGroup, db *gorm.DB, jwtSecret string)
 
 	roomTypes.DELETE(
 		"/:id",
+		middleware.RequireRole(model.UserRoleAdmin),
 		middleware.ValidateURI[validation.RoomTypeIDParam](),
 		roomTypeHandler.Delete,
 	)
