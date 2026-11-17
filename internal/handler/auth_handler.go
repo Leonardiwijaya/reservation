@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"reservation/internal/service"
+	"reservation/internal/validation"
 
 	"github.com/gin-gonic/gin"
 )
@@ -18,17 +19,6 @@ func NewAuthHandler(authService *service.AuthService) *AuthHandler {
 	return &AuthHandler{
 		authService: authService,
 	}
-}
-
-type RegisterUserRequest struct {
-	Name     string `json:"name" binding:"required"`
-	Email    string `json:"email" binding:"required,email"`
-	Password string `json:"password" binding:"required,min=8"`
-}
-
-type LoginRequest struct {
-	Email    string `json:"email" binding:"required,email"`
-	Password string `json:"password" binding:"required"`
 }
 
 type UserResponse struct {
@@ -47,12 +37,8 @@ type LoginResponse struct {
 }
 
 func (h *AuthHandler) Register(c *gin.Context) {
-	var req RegisterUserRequest
-
-	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{
-			"message": "invalid request body",
-		})
+	req, ok := getValidatedRequest[validation.RegisterRequest](c)
+	if !ok {
 		return
 	}
 
@@ -62,6 +48,7 @@ func (h *AuthHandler) Register(c *gin.Context) {
 		req.Email,
 		req.Password,
 	)
+
 	if err != nil {
 		switch {
 		case errors.Is(err, service.ErrInvalidUserInput):
@@ -92,12 +79,8 @@ func (h *AuthHandler) Register(c *gin.Context) {
 }
 
 func (h *AuthHandler) Login(c *gin.Context) {
-	var req LoginRequest
-
-	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{
-			"message": "invalid request body",
-		})
+	req, ok := getValidatedRequest[validation.LoginRequest](c)
+	if !ok {
 		return
 	}
 
