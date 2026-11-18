@@ -108,6 +108,25 @@ func (h *BookingHandler) GetBookingByID(c *gin.Context) {
 	})
 }
 
+func (h *BookingHandler) GetBookingByAdmin(c *gin.Context) {
+	uriReq, ok := getValidatedRequest[validation.BookingIDParam](c)
+	if !ok {
+		return
+	}
+
+	booking, err := h.bookingService.FindByID(
+		c.Request.Context(),
+		uriReq.ID,
+		"",
+	)
+	if err != nil {
+		handleServiceError(c, err, "failed to get booking", "booking not found")
+		return
+	}
+
+	c.JSON(http.StatusOK, booking)
+}
+
 func (h *BookingHandler) CreateBooking(c *gin.Context) {
 	userID := middleware.GetUserID(c)
 	req, ok := getValidatedRequest[validation.StoreBookingRequest](c)

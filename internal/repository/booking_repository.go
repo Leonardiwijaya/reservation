@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"reservation/internal/model"
+	"reservation/internal/response"
 	"time"
 
 	"gorm.io/gorm"
@@ -95,30 +96,43 @@ func (r *BookingRepository) FindAll(ctx context.Context, filter BookingFilter) (
 	return bookings, nil
 }
 
-func (r *BookingRepository) FindByID(ctx context.Context, id string, userID string) (*model.Booking, error) {
-	var booking model.Booking
+func (r *BookingRepository) FindByID(ctx context.Context, id string, userID string) (*response.BookingDetail, error) {
+	var booking response.BookingDetail
 
 	err := r.sqlDB.QueryRowContext(ctx, `
 		SELECT
-			id,
-			room_id,
-			user_id,
-			check_in,
-			check_out,
-			status,
-			created_at,
-			updated_at
-		FROM bookings
-		WHERE id = $1 and user_id = $2
-	`, id, userID).Scan(
+			b.id,
+			b.user_id,
+			b.status,
+			b.check_in,
+			b.check_out,
+			b.created_at,
+			r.id,
+			r.room_number,
+			r.name,
+			r.price_per_night,
+			rt.id,
+			rt.name
+		FROM bookings b
+		JOIN rooms r ON r.id = b.room_id
+		JOIN room_types rt ON rt.id = r.room_type_id
+		WHERE b.id = $1 AND b.user_id = COALESCE(NULLIF($2, '')::uuid, b.user_id)
+	`,
+		id,
+		userID,
+	).Scan(
 		&booking.ID,
-		&booking.RoomID,
 		&booking.UserID,
+		&booking.Status,
 		&booking.CheckIn,
 		&booking.CheckOut,
-		&booking.Status,
 		&booking.CreatedAt,
-		&booking.UpdatedAt,
+		&booking.Room.ID,
+		&booking.Room.RoomNumber,
+		&booking.Room.Name,
+		&booking.Room.PricePerNight,
+		&booking.Room.RoomType.ID,
+		&booking.Room.RoomType.Name,
 	)
 
 	if err != nil {

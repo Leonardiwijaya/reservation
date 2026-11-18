@@ -7,6 +7,7 @@ import (
 	"reservation/internal/model"
 	"reservation/internal/pagination"
 	"reservation/internal/repository"
+	"reservation/internal/response"
 	"time"
 )
 
@@ -37,7 +38,7 @@ func (s *BookingService) ListBookings(ctx context.Context, filter repository.Boo
 	return bookings, pagination.NewMetadata(filter.Page, filter.Limit, total), nil
 }
 
-func (s *BookingService) FindByID(ctx context.Context, id string, userID string) (*model.Booking, error) {
+func (s *BookingService) FindByID(ctx context.Context, id string, userID string) (*response.BookingDetail, error) {
 	return s.bookingRepository.FindByID(ctx, id, userID)
 }
 
