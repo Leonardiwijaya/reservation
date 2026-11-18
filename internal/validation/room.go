@@ -1,10 +1,21 @@
 package validation
 
-import "time"
+import (
+	"time"
+
+	"github.com/go-playground/validator/v10"
+)
 
 type RoomListQuery struct {
-	Page  int `form:"page,default=1" binding:"gte=1"`
-	Limit int `form:"limit,default=10" binding:"gte=1,lte=100"`
+	Page       int        `form:"page,default=1" binding:"gte=1"`
+	Limit      int        `form:"limit,default=10" binding:"gte=1,lte=100"`
+	RoomTypeID string     `form:"room_type_id"`
+	MinPrice   *float64   `form:"min_price" binding:"omitempty,gte=0"`
+	MaxPrice   *float64   `form:"max_price" binding:"omitempty,gte=0"`
+	Search     string     `form:"search" binding:"omitempty,max=100"`
+	Status     string     `form:"status" binding:"omitempty,oneof=available maintenance inactive"`
+	CheckIn    *time.Time `form:"check_in" time_format:"2006-01-02" binding:"required_with=CheckOut,room_date_range"`
+	CheckOut   *time.Time `form:"check_out" time_format:"2006-01-02" binding:"required_with=CheckIn"`
 }
 
 type RoomIDParam struct {
@@ -32,4 +43,14 @@ type UpdateRoomRequest struct {
 type RoomAvailabilityQuery struct {
 	CheckIn  time.Time `form:"check_in" binding:"required" time_format:"2006-01-02"`
 	CheckOut time.Time `form:"check_out" binding:"required" time_format:"2006-01-02"`
+}
+
+func validateRoomDateRange(fl validator.FieldLevel) bool {
+	req := fl.Parent().Interface().(RoomListQuery)
+
+	if req.CheckIn == nil || req.CheckOut == nil {
+		return true
+	}
+
+	return req.CheckOut.After(*req.CheckIn)
 }

@@ -48,15 +48,12 @@ func (s *RoomService) DeleteRoom(ctx context.Context, id string) error {
 }
 
 func (s *RoomService) ListRooms(ctx context.Context, filter repository.RoomFilter) ([]model.Room, pagination.Metadata, error) {
-	total, err := s.roomRepository.Count(ctx)
+	total, err := s.roomRepository.Count(ctx, filter)
 	if err != nil {
 		return nil, pagination.Metadata{}, err
 	}
 
-	rooms, err := s.roomRepository.FindAll(
-		ctx,
-		filter,
-	)
+	rooms, err := s.roomRepository.FindAll(ctx, filter)
 	if err != nil {
 		return nil, pagination.Metadata{}, err
 	}

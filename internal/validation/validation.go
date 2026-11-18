@@ -57,6 +57,10 @@ func FormatErrors(err error) map[string]string {
 
 func RegisterFieldNames() {
 	if v, ok := binding.Validator.Engine().(*validator.Validate); ok {
+		if err := v.RegisterValidation("room_date_range", validateRoomDateRange); err != nil {
+			panic(err)
+		}
+
 		v.RegisterTagNameFunc(func(field reflect.StructField) string {
 			name := strings.SplitN(field.Tag.Get("form"), ",", 2)[0]
 

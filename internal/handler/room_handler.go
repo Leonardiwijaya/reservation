@@ -30,9 +30,16 @@ func (h *RoomHandler) Index(c *gin.Context) {
 	params := pagination.NewParams(req.Page, req.Limit)
 
 	filter := repository.RoomFilter{
-		Page:   params.Page,
-		Limit:  params.Limit,
-		Offset: params.Offset,
+		Page:       params.Page,
+		Limit:      params.Limit,
+		Offset:     params.Offset,
+		RoomTypeID: req.RoomTypeID,
+		MinPrice:   req.MinPrice,
+		MaxPrice:   req.MaxPrice,
+		Search:     req.Search,
+		Status:     req.Status,
+		CheckIn:    req.CheckIn,
+		CheckOut:   req.CheckOut,
 	}
 
 	rooms, metadata, err := h.roomService.ListRooms(
@@ -40,12 +47,7 @@ func (h *RoomHandler) Index(c *gin.Context) {
 		filter,
 	)
 	if err != nil {
-		handleServiceError(
-			c,
-			err,
-			"failed to retrieve rooms",
-			"",
-		)
+		handleServiceError(c, err, "failed to retrieve rooms", "")
 		return
 	}
 

@@ -15,9 +15,16 @@ type RoomRepository struct {
 }
 
 type RoomFilter struct {
-	Page   int
-	Limit  int
-	Offset int
+	Page       int
+	Limit      int
+	Offset     int
+	RoomTypeID string
+	MinPrice   *float64
+	MaxPrice   *float64
+	Search     string
+	Status     string
+	CheckIn    *time.Time
+	CheckOut   *time.Time
 }
 
 func NewRoomRepository(db *gorm.DB) *RoomRepository {
@@ -33,16 +40,52 @@ func NewRoomRepository(db *gorm.DB) *RoomRepository {
 }
 
 func (r *RoomRepository) FindAll(ctx context.Context, filter RoomFilter) ([]model.Room, error) {
-	query := `select * FROM rooms
-	ORDER BY created_at desc, id desc
-	LIMIT $1 OFFSET $2`
+	query := `
+        SELECT *
+        FROM rooms
+        WHERE ($1 = '' OR room_type_id = $1::uuid)
+          AND ($2::numeric IS NULL OR price_per_night >= $2)
+          AND ($3::numeric IS NULL OR price_per_night <= $3)
+          AND (
+              $4 = ''
+              OR room_number ILIKE '%' || $4 || '%'
+              OR name ILIKE '%' || $4 || '%'
+          )
+          AND ($5 = '' OR status = $5)
+		  AND (
+    		$6::date IS NULL OR NOT EXISTS (
+				SELECT 1
+				FROM bookings b
+				WHERE b.room_id = rooms.id
+				AND b.status IN ('pending', 'confirmed')
+				AND (
+					b.status = 'confirmed'
+					OR b.expires_at > NOW()
+				)
+				AND b.check_in < $7::date
+				AND b.check_out > $6::date
+			)
+		)
+        ORDER BY created_at DESC, id DESC
+        LIMIT $8 OFFSET $9
+    `
 
-	rows, err := r.sqlDB.QueryContext(ctx, query, filter.Limit, filter.Offset)
-
+	rows, err := r.sqlDB.QueryContext(
+		ctx,
+		query,
+		filter.RoomTypeID,
+		filter.MinPrice,
+		filter.MaxPrice,
+		filter.Search,
+		filter.Status,
+		filter.CheckIn,
+		filter.CheckOut,
+		filter.Limit,
+		filter.Offset,
+	)
 	if err != nil {
 		return nil, err
 	}
-
 	defer rows.Close()
 
 	rooms := make([]model.Room, 0)
@@ -136,12 +179,46 @@ func (r *RoomRepository) Delete(ctx context.Context, id string) error {
 	return nil
 }
 
-func (r *RoomRepository) Count(ctx context.Context) (int, error) {
+func (r *RoomRepository) Count(ctx context.Context, filter RoomFilter) (int, error) {
 	var total int
 
 	err := r.sqlDB.QueryRowContext(ctx, `
         SELECT COUNT(*)
-        FROM rooms`).Scan(&total)
+        FROM rooms
+        WHERE ($1 = '' OR room_type_id = $1::uuid)
+          AND ($2::numeric IS NULL OR price_per_night >= $2)
+          AND ($3::numeric IS NULL OR price_per_night <= $3)
+          AND (
+              $4 = ''
+              OR room_number ILIKE '%' || $4 || '%'
+              OR name ILIKE '%' || $4 || '%'
+          )
+          AND ($5 = '' OR status = $5)
+		  AND (
+			$6::date IS NULL
+			OR NOT EXISTS (
+				SELECT 1
+				FROM bookings b
+				WHERE b.room_id = rooms.id
+				AND b.status IN ('pending', 'confirmed')
+				AND (
+					b.status = 'confirmed'
+					OR b.expires_at > NOW()
+				)
+				AND b.check_in < $7::date
+				AND b.check_out > $6::date
+			)
+		)
+    `,
+		filter.RoomTypeID,
+		filter.MinPrice,
+		filter.MaxPrice,
+		filter.Search,
+		filter.Status,
+		filter.CheckIn,
+		filter.CheckOut,
+	).Scan(&total)
+
 	if err != nil {
 		return 0, err
 	}
