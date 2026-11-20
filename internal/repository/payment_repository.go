@@ -215,3 +215,114 @@ func (r *PaymentRepository) Count(ctx context.Context, filter PaymentFilter) (in
 
 	return total, nil
 }
+
+func (r *PaymentRepository) AdminFindAll(ctx context.Context, filter PaymentFilter) ([]model.Payment, error) {
+	query := `
+        SELECT
+            p.id,
+            p.booking_id,
+            p.amount,
+            p.method,
+            p.status,
+            p.paid_at,
+            p.created_at,
+            p.updated_at
+        FROM payments p
+        WHERE ($1 = '' OR p.status = $1)
+        ORDER BY p.created_at DESC, p.id DESC
+        LIMIT $2 OFFSET $3
+    `
+
+	rows, err := r.sqlDB.QueryContext(
+		ctx,
+		query,
+		filter.Status,
+		filter.Limit,
+		filter.Offset,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	payments := make([]model.Payment, 0)
+
+	for rows.Next() {
+		var payment model.Payment
+
+		if err := rows.Scan(
+			&payment.ID,
+			&payment.BookingID,
+			&payment.Amount,
+			&payment.Method,
+			&payment.Status,
+			&payment.PaidAt,
+			&payment.CreatedAt,
+			&payment.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+
+		payments = append(payments, payment)
+	}
+
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+
+	return payments, nil
+}
+
+func (r *PaymentRepository) AdminCount(ctx context.Context, filter PaymentFilter) (int, error) {
+	var total int
+
+	query := `
+        SELECT COUNT(*)
+        FROM payments p
+        WHERE ($1 = '' OR p.status = $1)
+    `
+
+	err := r.sqlDB.QueryRowContext(
+		ctx,
+		query,
+		filter.Status,
+	).Scan(&total)
+	if err != nil {
+		return 0, err
+	}
+
+	return total, nil
+}
+
+func (r *PaymentRepository) AdminFindByID(ctx context.Context, id string) (*model.Payment, error) {
+	var payment model.Payment
+
+	err := r.sqlDB.QueryRowContext(ctx, `
+        SELECT
+            id,
+            booking_id,
+            amount,
+            method,
+            status,
+            paid_at,
+            created_at,
+            updated_at
+        FROM payments
+        WHERE id = $1
+    `, id).Scan(
+		&payment.ID,
+		&payment.BookingID,
+		&payment.Amount,
+		&payment.Method,
+		&payment.Status,
+		&payment.PaidAt,
+		&payment.CreatedAt,
+		&payment.UpdatedAt,
+	)
+
+	if err != nil {
+		return nil, err
+	}
+
+	return &payment, nil
+}

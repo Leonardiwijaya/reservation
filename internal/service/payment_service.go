@@ -62,3 +62,26 @@ func (s *PaymentService) Pay(ctx context.Context, id string, userID string) erro
 
 	return nil
 }
+
+func (s *PaymentService) GetAllPayments(ctx context.Context, filter repository.PaymentFilter) ([]model.Payment, pagination.Metadata, error) {
+	payments, err := s.paymentRepository.AdminFindAll(ctx, filter)
+	if err != nil {
+		return nil, pagination.Metadata{}, TranslateDatabaseError(err)
+	}
+
+	total, err := s.paymentRepository.AdminCount(ctx, filter)
+	if err != nil {
+		return nil, pagination.Metadata{}, TranslateDatabaseError(err)
+	}
+
+	return payments, pagination.NewMetadata(filter.Page, filter.Limit, total), nil
+}
+
+func (s *PaymentService) AdminGetPaymentByID(ctx context.Context, id string) (*model.Payment, error) {
+	payment, err := s.paymentRepository.AdminFindByID(ctx, id)
+	if err != nil {
+		return nil, TranslateDatabaseError(err)
+	}
+
+	return payment, nil
+}

@@ -87,3 +87,48 @@ func (h *PaymentHandler) Pay(c *gin.Context) {
 		"message": "payment successful",
 	})
 }
+
+func (h *PaymentHandler) AdminIndex(c *gin.Context) {
+	query, ok := getValidatedRequest[validation.PaymentListQuery](c)
+	if !ok {
+		return
+	}
+
+	filter := repository.PaymentFilter{
+		Page:   query.Page,
+		Limit:  query.Limit,
+		Offset: (query.Page - 1) * query.Limit,
+		Status: query.Status,
+	}
+
+	payments, metadata, err := h.paymentService.GetAllPayments(c.Request.Context(), filter)
+	if err != nil {
+		handleServiceError(c, err, "failed to get payments", "payments not found")
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"data":       payments,
+		"pagination": metadata,
+	})
+}
+
+func (h *PaymentHandler) AdminShow(c *gin.Context) {
+	uriReq, ok := getValidatedRequest[validation.PaymentIDParam](c)
+	if !ok {
+		return
+	}
+
+	payment, err := h.paymentService.AdminGetPaymentByID(
+		c.Request.Context(),
+		uriReq.ID,
+	)
+	if err != nil {
+		handleServiceError(c, err, "failed to get payment", "payment not found")
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"data": payment,
+	})
+}
