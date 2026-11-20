@@ -142,7 +142,7 @@ func (h *BookingHandler) CreateBooking(c *gin.Context) {
 		CheckOut: req.CheckOut,
 	}
 
-	if err := h.bookingService.CreateBooking(c.Request.Context(), booking); err != nil {
+	if err := h.bookingService.CreateBooking(c.Request.Context(), booking, req.PaymentMethod); err != nil {
 		handleServiceError(c, err, "failed to create booking", "")
 		return
 	}

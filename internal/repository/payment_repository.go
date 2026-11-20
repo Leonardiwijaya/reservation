@@ -1,0 +1,217 @@
+package repository
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"reservation/internal/model"
+
+	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
+)
+
+var ErrPaymentNotPayable = errors.New("payment is not payable")
+
+type PaymentRepository struct {
+	db    *gorm.DB
+	sqlDB *sql.DB
+}
+
+type PaymentFilter struct {
+	UserID string
+	Page   int
+	Limit  int
+	Offset int
+	Status string
+}
+
+func (r *PaymentRepository) FindAll(ctx context.Context, filter PaymentFilter) ([]model.Payment, error) {
+	query := `
+        SELECT
+            p.id,
+            p.booking_id,
+            p.amount,
+            p.method,
+            p.status,
+            p.paid_at,
+            p.created_at,
+            p.updated_at
+        FROM payments p
+        JOIN bookings b ON b.id = p.booking_id
+        WHERE b.user_id = $1
+        AND ($2 = '' OR p.status = $2)
+        ORDER BY p.created_at DESC, p.id DESC
+        LIMIT $3 OFFSET $4
+    `
+
+	rows, err := r.sqlDB.QueryContext(
+		ctx,
+		query,
+		filter.UserID,
+		filter.Status,
+		filter.Limit,
+		filter.Offset,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	payments := make([]model.Payment, 0)
+
+	for rows.Next() {
+		var payment model.Payment
+
+		if err := rows.Scan(
+			&payment.ID,
+			&payment.BookingID,
+			&payment.Amount,
+			&payment.Method,
+			&payment.Status,
+			&payment.PaidAt,
+			&payment.CreatedAt,
+			&payment.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+
+		payments = append(payments, payment)
+	}
+
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+
+	return payments, nil
+}
+
+func NewPaymentRepository(db *gorm.DB) *PaymentRepository {
+	sqlDB, err := db.DB()
+	if err != nil {
+		panic(err)
+	}
+
+	return &PaymentRepository{
+		db:    db,
+		sqlDB: sqlDB,
+	}
+}
+
+func (r *PaymentRepository) FindByID(ctx context.Context, id string, userID string) (*model.Payment, error) {
+	var payment model.Payment
+
+	err := r.sqlDB.QueryRowContext(ctx, `
+        SELECT
+            p.id,
+            p.booking_id,
+            p.amount,
+            p.method,
+            p.status,
+            p.paid_at,
+            p.created_at,
+            p.updated_at
+        FROM payments p
+        JOIN bookings b ON b.id = p.booking_id
+        WHERE p.id = $1
+          AND b.user_id = $2
+    `, id, userID).Scan(
+		&payment.ID,
+		&payment.BookingID,
+		&payment.Amount,
+		&payment.Method,
+		&payment.Status,
+		&payment.PaidAt,
+		&payment.CreatedAt,
+		&payment.UpdatedAt,
+	)
+
+	if err != nil {
+		return nil, err
+	}
+
+	return &payment, nil
+}
+
+func (r *PaymentRepository) Pay(ctx context.Context, id string, userID string) error {
+	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var payment model.Payment
+
+		// 1. Lock payment
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+			First(&payment, "id = ?", id).Error; err != nil {
+			return err
+		}
+
+		// 2. Lock booking and verify ownership
+		var booking model.Booking
+
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+			First(&booking, "id = ? AND user_id = ?", payment.BookingID, userID).Error; err != nil {
+			return err
+		}
+
+		// 3. Check payment and booking status
+		if payment.Status != model.PaymentStatusPending ||
+			booking.Status != model.BookingStatusPending {
+			return ErrPaymentNotPayable
+		}
+
+		// 4. Check booking expiration
+		var expired bool
+
+		if err := tx.Raw(`
+            SELECT expires_at IS NULL OR expires_at <= NOW()
+            FROM bookings
+            WHERE id = ?
+        `, booking.ID).Scan(&expired).Error; err != nil {
+			return err
+		}
+
+		if expired {
+			return ErrPaymentNotPayable
+		}
+
+		// 5. Mark payment as paid
+		if err := tx.Model(&payment).Updates(map[string]interface{}{
+			"status":     model.PaymentStatusPaid,
+			"paid_at":    gorm.Expr("NOW()"),
+			"updated_at": gorm.Expr("NOW()"),
+		}).Error; err != nil {
+			return err
+		}
+
+		// 6. Confirm booking
+		if err := tx.Model(&booking).Updates(map[string]interface{}{
+			"status":     model.BookingStatusConfirmed,
+			"updated_at": gorm.Expr("NOW()"),
+		}).Error; err != nil {
+			return err
+		}
+
+		return nil
+	})
+}
+
+func (r *PaymentRepository) Count(ctx context.Context, filter PaymentFilter) (int, error) {
+	var total int
+
+	query := `
+        SELECT COUNT(*)
+        FROM payments p
+        JOIN bookings b ON b.id = p.booking_id
+        WHERE b.user_id = $1
+        AND ($2 = '' OR p.status = $2)
+    `
+
+	err := r.sqlDB.QueryRowContext(
+		ctx,
+		query,
+		filter.UserID,
+		filter.Status,
+	).Scan(&total)
+	if err != nil {
+		return 0, err
+	}
+
+	return total, nil
+}

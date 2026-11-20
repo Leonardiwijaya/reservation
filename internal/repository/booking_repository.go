@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"fmt"
 	"reservation/internal/model"
 	"reservation/internal/response"
 	"time"
@@ -142,24 +141,27 @@ func (r *BookingRepository) FindByID(ctx context.Context, id string, userID stri
 	return &booking, nil
 }
 
-func (r *BookingRepository) Create(ctx context.Context, booking *model.Booking) error {
+func (r *BookingRepository) Create(ctx context.Context, booking *model.Booking, paymentMethod string) error {
 	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		// 1. Lock room
-		var roomStatus string
+		// 1. Lock room and get its price
+		var room struct {
+			Status        string
+			PricePerNight float64
+		}
 
 		err := tx.Raw(`
-            SELECT status
-            FROM rooms
-            WHERE id = ?
-            FOR UPDATE
-        `, booking.RoomID).Row().Scan(&roomStatus)
+			SELECT status, price_per_night
+			FROM rooms
+			WHERE id = ?
+			FOR UPDATE
+		`, booking.RoomID).Scan(&room).Error
 
 		if err != nil {
 			return err
 		}
 
 		// 2. Check room operational status
-		if roomStatus != "available" {
+		if room.Status != "available" {
 			return ErrRoomUnavailable
 		}
 
@@ -181,7 +183,7 @@ func (r *BookingRepository) Create(ctx context.Context, booking *model.Booking) 
 				AND check_in < ?
 				AND check_out > ?
 			)
-        `, booking.RoomID, booking.CheckOut, booking.CheckIn).Scan(&hasOverlap).Error
+		`, booking.RoomID, booking.CheckOut, booking.CheckIn).Scan(&hasOverlap).Error
 
 		if err != nil {
 			return err
@@ -190,10 +192,29 @@ func (r *BookingRepository) Create(ctx context.Context, booking *model.Booking) 
 		if hasOverlap {
 			return ErrRoomUnavailable
 		}
-		fmt.Println(booking)
 
-		// 4. Create booking
-		return tx.Create(booking).Error
+		// 4. Calculate payment amount
+		nights := int(booking.CheckOut.Sub(booking.CheckIn).Hours() / 24)
+		amount := room.PricePerNight * float64(nights)
+
+		// 5. Create booking
+		if err := tx.Create(booking).Error; err != nil {
+			return err
+		}
+
+		// 6. Create payment
+		payment := model.Payment{
+			BookingID: booking.ID,
+			Amount:    amount,
+			Method:    paymentMethod,
+			Status:    model.PaymentStatusPending,
+		}
+
+		if err := tx.Create(&payment).Error; err != nil {
+			return err
+		}
+
+		return nil
 	})
 }
 

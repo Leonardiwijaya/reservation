@@ -1,0 +1,89 @@
+package handler
+
+import (
+	"net/http"
+	"reservation/internal/middleware"
+	"reservation/internal/repository"
+	"reservation/internal/service"
+	"reservation/internal/validation"
+
+	"github.com/gin-gonic/gin"
+)
+
+type PaymentHandler struct {
+	paymentService *service.PaymentService
+}
+
+func NewPaymentHandler(paymentService *service.PaymentService) *PaymentHandler {
+	return &PaymentHandler{
+		paymentService: paymentService,
+	}
+}
+
+func (h *PaymentHandler) Index(c *gin.Context) {
+	userID := middleware.GetUserID(c)
+
+	query, ok := getValidatedRequest[validation.PaymentListQuery](c)
+	if !ok {
+		return
+	}
+
+	filter := repository.PaymentFilter{
+		UserID: userID,
+		Page:   query.Page,
+		Limit:  query.Limit,
+		Offset: (query.Page - 1) * query.Limit,
+		Status: query.Status,
+	}
+
+	payments, metadata, err := h.paymentService.GetPayments(c.Request.Context(), filter)
+
+	if err != nil {
+		handleServiceError(c, err, "failed to get payments", "payments not found")
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"data":       payments,
+		"pagination": metadata,
+	})
+}
+
+func (h *PaymentHandler) Show(c *gin.Context) {
+	userID := middleware.GetUserID(c)
+
+	uriReq, ok := getValidatedRequest[validation.PaymentIDParam](c)
+	if !ok {
+		return
+	}
+
+	payment, err := h.paymentService.GetPaymentByID(
+		c.Request.Context(),
+		uriReq.ID,
+		userID,
+	)
+	if err != nil {
+		handleServiceError(c, err, "failed to get payment", "payment not found")
+		return
+	}
+
+	c.JSON(http.StatusOK, payment)
+}
+
+func (h *PaymentHandler) Pay(c *gin.Context) {
+	userID := middleware.GetUserID(c)
+
+	uriReq, ok := getValidatedRequest[validation.PaymentIDParam](c)
+	if !ok {
+		return
+	}
+
+	if err := h.paymentService.Pay(c.Request.Context(), uriReq.ID, userID); err != nil {
+		handleServiceError(c, err, "failed to process payment", "payment not found")
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"message": "payment successful",
+	})
+}

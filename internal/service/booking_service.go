@@ -42,7 +42,7 @@ func (s *BookingService) FindByID(ctx context.Context, id string, userID string)
 	return s.bookingRepository.FindByID(ctx, id, userID)
 }
 
-func (s *BookingService) CreateBooking(ctx context.Context, booking *model.Booking) error {
+func (s *BookingService) CreateBooking(ctx context.Context, booking *model.Booking, paymentMethod string) error {
 	if !booking.CheckOut.After(booking.CheckIn) {
 		return fmt.Errorf("%w: check_out must be after check_in", ErrInvalidInput)
 	}
@@ -50,7 +50,7 @@ func (s *BookingService) CreateBooking(ctx context.Context, booking *model.Booki
 	expiresAt := time.Now().Add(15 * time.Minute)
 	booking.ExpiresAt = &expiresAt
 
-	if err := s.bookingRepository.Create(ctx, booking); err != nil {
+	if err := s.bookingRepository.Create(ctx, booking, paymentMethod); err != nil {
 		return TranslateDatabaseError(err)
 	}
 

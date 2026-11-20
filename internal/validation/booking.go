@@ -22,9 +22,10 @@ type BookingIDParam struct {
 }
 
 type StoreBookingRequest struct {
-	RoomID   string    `json:"room_id" binding:"required,uuid"`
-	CheckIn  time.Time `json:"check_in" binding:"required" time_format:"2006-01-02"`
-	CheckOut time.Time `json:"check_out" binding:"required" time_format:"2006-01-02"`
+	RoomID        string    `json:"room_id" binding:"required,uuid"`
+	CheckIn       time.Time `json:"check_in" binding:"required" time_format:"2006-01-02"`
+	CheckOut      time.Time `json:"check_out" binding:"required" time_format:"2006-01-02"`
+	PaymentMethod string    `json:"payment_method" binding:"required,oneof=bank_transfer credit_card e_wallet"`
 }
 
 type UpdateBookingRequest struct {

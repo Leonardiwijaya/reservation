@@ -1,0 +1,64 @@
+package service
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"reservation/internal/model"
+	"reservation/internal/pagination"
+	"reservation/internal/repository"
+
+	"gorm.io/gorm"
+)
+
+type PaymentService struct {
+	paymentRepository *repository.PaymentRepository
+}
+
+func NewPaymentService(paymentRepository *repository.PaymentRepository) *PaymentService {
+	return &PaymentService{
+		paymentRepository: paymentRepository,
+	}
+}
+
+func (s *PaymentService) GetPayments(ctx context.Context, filter repository.PaymentFilter) ([]model.Payment, pagination.Metadata, error) {
+	payments, err := s.paymentRepository.FindAll(ctx, filter)
+	if err != nil {
+		return nil, pagination.Metadata{}, err
+	}
+
+	total, err := s.paymentRepository.Count(ctx, filter)
+	if err != nil {
+		return nil, pagination.Metadata{}, err
+	}
+
+	return payments, pagination.NewMetadata(filter.Page, filter.Limit, total), nil
+}
+
+func (s *PaymentService) GetPaymentByID(ctx context.Context, id string, userID string) (*model.Payment, error) {
+	payment, err := s.paymentRepository.FindByID(ctx, id, userID)
+	if err != nil {
+		return nil, TranslateDatabaseError(err)
+	}
+
+	return payment, nil
+}
+
+func (s *PaymentService) Pay(ctx context.Context, id string, userID string) error {
+	if err := s.paymentRepository.Pay(ctx, id, userID); err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return TranslateDatabaseError(sql.ErrNoRows)
+		}
+
+		if errors.Is(err, repository.ErrPaymentNotPayable) {
+			return &AppError{
+				Code:    ErrConflict,
+				Message: "payment is not payable",
+			}
+		}
+
+		return TranslateDatabaseError(err)
+	}
+
+	return nil
+}
