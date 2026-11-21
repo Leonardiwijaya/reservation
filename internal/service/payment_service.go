@@ -119,3 +119,12 @@ func (s *PaymentService) GetSummary(ctx context.Context, startDate, endDate stri
 
 	return summary, nil
 }
+
+func (s *PaymentService) GetReconciliation(ctx context.Context) ([]repository.PaymentReconciliation, error) {
+	reconciliations, err := s.paymentRepository.GetReconciliation(ctx)
+	if err != nil {
+		return nil, TranslateDatabaseError(err)
+	}
+
+	return reconciliations, nil
+}

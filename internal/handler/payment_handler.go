@@ -175,3 +175,17 @@ func (h *PaymentHandler) AdminSummary(c *gin.Context) {
 		"data": summary,
 	})
 }
+
+func (h *PaymentHandler) AdminReconciliation(c *gin.Context) {
+	reconciliations, err := h.paymentService.GetReconciliation(
+		c.Request.Context(),
+	)
+	if err != nil {
+		handleServiceError(c, err, "failed to get payment reconciliation", "")
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"data": reconciliations,
+	})
+}

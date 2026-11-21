@@ -38,6 +38,15 @@ type PaymentSummary struct {
 	NetRevenue          float64 `json:"net_revenue"`
 }
 
+type PaymentReconciliation struct {
+	PaymentID     string `json:"payment_id"`
+	BookingID     string `json:"booking_id"`
+	UserID        string `json:"user_id"`
+	PaymentStatus string `json:"payment_status"`
+	BookingStatus string `json:"booking_status"`
+	Issue         string `json:"issue"`
+}
+
 func (r *PaymentRepository) FindAll(ctx context.Context, filter PaymentFilter) ([]model.Payment, error) {
 	query := `
         SELECT
@@ -430,4 +439,66 @@ func (r *PaymentRepository) GetSummary(
 	}
 
 	return &summary, nil
+}
+
+func (r *PaymentRepository) GetReconciliation(ctx context.Context) ([]PaymentReconciliation, error) {
+	rows, err := r.sqlDB.QueryContext(ctx, `
+		SELECT
+			p.id,
+			p.booking_id,
+			b.user_id,
+			p.status,
+			b.status,
+			CASE
+				WHEN p.status = 'pending' AND b.status != 'pending'
+					THEN 'pending payment with non-pending booking'
+				WHEN p.status = 'paid' AND b.status = 'cancelled'
+					THEN 'cancelled booking with paid payment - refund required'
+				WHEN p.status = 'refunded' AND b.status != 'cancelled'
+					THEN 'refunded payment with non-cancelled booking'
+				WHEN p.status = 'expired' AND b.status != 'cancelled'
+					THEN 'expired payment with non-cancelled booking'
+				WHEN p.status = 'failed' AND b.status IN ('confirmed', 'completed')
+					THEN 'failed payment with confirmed or completed booking'
+			END AS issue
+		FROM payments p
+		JOIN bookings b ON b.id = p.booking_id
+		WHERE
+			(p.status = 'pending' AND b.status != 'pending')
+			OR (p.status = 'paid' AND b.status = 'cancelled')
+			OR (p.status = 'refunded' AND b.status != 'cancelled')
+			OR (p.status = 'expired' AND b.status != 'cancelled')
+			OR (p.status = 'failed' AND b.status IN ('confirmed', 'completed'))
+		ORDER BY p.created_at DESC
+	`)
+
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	reconciliations := make([]PaymentReconciliation, 0)
+
+	for rows.Next() {
+		var item PaymentReconciliation
+
+		if err := rows.Scan(
+			&item.PaymentID,
+			&item.BookingID,
+			&item.UserID,
+			&item.PaymentStatus,
+			&item.BookingStatus,
+			&item.Issue,
+		); err != nil {
+			return nil, err
+		}
+
+		reconciliations = append(reconciliations, item)
+	}
+
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+
+	return reconciliations, nil
 }
