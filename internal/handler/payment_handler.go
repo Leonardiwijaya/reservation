@@ -132,3 +132,19 @@ func (h *PaymentHandler) AdminShow(c *gin.Context) {
 		"data": payment,
 	})
 }
+
+func (h *PaymentHandler) Refund(c *gin.Context) {
+	uriReq, ok := getValidatedRequest[validation.PaymentIDParam](c)
+	if !ok {
+		return
+	}
+
+	if err := h.paymentService.Refund(c.Request.Context(), uriReq.ID); err != nil {
+		handleServiceError(c, err, "failed to refund", "payment not found")
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"message": "payment refunded successfully",
+	})
+}

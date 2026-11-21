@@ -2,13 +2,10 @@ package service
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"reservation/internal/model"
 	"reservation/internal/pagination"
 	"reservation/internal/repository"
-
-	"gorm.io/gorm"
 )
 
 type PaymentService struct {
@@ -46,10 +43,6 @@ func (s *PaymentService) GetPaymentByID(ctx context.Context, id string, userID s
 
 func (s *PaymentService) Pay(ctx context.Context, id string, userID string) error {
 	if err := s.paymentRepository.Pay(ctx, id, userID); err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return TranslateDatabaseError(sql.ErrNoRows)
-		}
-
 		if errors.Is(err, repository.ErrPaymentNotPayable) {
 			return &AppError{
 				Code:    ErrConflict,
@@ -84,4 +77,19 @@ func (s *PaymentService) AdminGetPaymentByID(ctx context.Context, id string) (*m
 	}
 
 	return payment, nil
+}
+
+func (s *PaymentService) Refund(ctx context.Context, paymentID string) error {
+	if err := s.paymentRepository.Refund(ctx, paymentID); err != nil {
+		if errors.Is(err, repository.ErrPaymentNotRefundable) {
+			return &AppError{
+				Code:    ErrConflict,
+				Message: "payment is not refundable",
+			}
+		}
+
+		return TranslateDatabaseError(err)
+	}
+
+	return nil
 }

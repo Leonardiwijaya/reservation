@@ -5,12 +5,14 @@ import (
 	"database/sql"
 	"errors"
 	"reservation/internal/model"
+	"time"
 
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
 
 var ErrPaymentNotPayable = errors.New("payment is not payable")
+var ErrPaymentNotRefundable = errors.New("payment is not refundable")
 
 type PaymentRepository struct {
 	db    *gorm.DB
@@ -34,6 +36,7 @@ func (r *PaymentRepository) FindAll(ctx context.Context, filter PaymentFilter) (
             p.method,
             p.status,
             p.paid_at,
+			p.refunded_at,
             p.created_at,
             p.updated_at
         FROM payments p
@@ -69,6 +72,7 @@ func (r *PaymentRepository) FindAll(ctx context.Context, filter PaymentFilter) (
 			&payment.Method,
 			&payment.Status,
 			&payment.PaidAt,
+			&payment.RefundedAt,
 			&payment.CreatedAt,
 			&payment.UpdatedAt,
 		); err != nil {
@@ -108,6 +112,7 @@ func (r *PaymentRepository) FindByID(ctx context.Context, id string, userID stri
             p.method,
             p.status,
             p.paid_at,
+			P.refunded_at,
             p.created_at,
             p.updated_at
         FROM payments p
@@ -121,6 +126,7 @@ func (r *PaymentRepository) FindByID(ctx context.Context, id string, userID stri
 		&payment.Method,
 		&payment.Status,
 		&payment.PaidAt,
+		&payment.RefundedAt,
 		&payment.CreatedAt,
 		&payment.UpdatedAt,
 	)
@@ -225,6 +231,7 @@ func (r *PaymentRepository) AdminFindAll(ctx context.Context, filter PaymentFilt
             p.method,
             p.status,
             p.paid_at,
+			P.refunded_at,
             p.created_at,
             p.updated_at
         FROM payments p
@@ -257,6 +264,7 @@ func (r *PaymentRepository) AdminFindAll(ctx context.Context, filter PaymentFilt
 			&payment.Method,
 			&payment.Status,
 			&payment.PaidAt,
+			&payment.RefundedAt,
 			&payment.CreatedAt,
 			&payment.UpdatedAt,
 		); err != nil {
@@ -305,6 +313,7 @@ func (r *PaymentRepository) AdminFindByID(ctx context.Context, id string) (*mode
             method,
             status,
             paid_at,
+			refunded_at,
             created_at,
             updated_at
         FROM payments
@@ -316,6 +325,7 @@ func (r *PaymentRepository) AdminFindByID(ctx context.Context, id string) (*mode
 		&payment.Method,
 		&payment.Status,
 		&payment.PaidAt,
+		&payment.RefundedAt,
 		&payment.CreatedAt,
 		&payment.UpdatedAt,
 	)
@@ -325,4 +335,38 @@ func (r *PaymentRepository) AdminFindByID(ctx context.Context, id string) (*mode
 	}
 
 	return &payment, nil
+}
+
+func (r *PaymentRepository) Refund(ctx context.Context, paymentID string) error {
+	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var payment model.Payment
+
+		if err := tx.First(&payment, "id = ?", paymentID).Error; err != nil {
+			return err
+		}
+
+		var booking model.Booking
+
+		if err := tx.First(&booking, "id = ?", payment.BookingID).Error; err != nil {
+			return err
+		}
+
+		if payment.Status != model.PaymentStatusPaid {
+			return ErrPaymentNotRefundable
+		}
+
+		if booking.Status != model.BookingStatusCancelled {
+			return ErrPaymentNotRefundable
+		}
+
+		if err := tx.Model(&payment).Updates(map[string]interface{}{
+			"status":      model.PaymentStatusRefunded,
+			"updated_at":  time.Now(),
+			"refunded_at": time.Now(),
+		}).Error; err != nil {
+			return err
+		}
+
+		return nil
+	})
 }

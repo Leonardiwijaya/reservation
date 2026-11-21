@@ -1,12 +1,14 @@
 package service
 
 import (
+	"database/sql"
 	"errors"
 	"fmt"
 	"reservation/internal/repository"
 	"strings"
 
 	"github.com/jackc/pgx/v5/pgconn"
+	"gorm.io/gorm"
 )
 
 func TranslateDatabaseError(err error) error {
@@ -16,6 +18,10 @@ func TranslateDatabaseError(err error) error {
 
 	if errors.Is(err, repository.ErrBookingCancellationNotAllowed) {
 		return fmt.Errorf("%w: booking cancellation not allowed", ErrConflict)
+	}
+
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		err = sql.ErrNoRows
 	}
 
 	var pgErr *pgconn.PgError

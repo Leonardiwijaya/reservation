@@ -27,4 +27,5 @@ func SetupPaymentRoutes(router *gin.RouterGroup, db *gorm.DB, jwtSecret string) 
 	admin.Use(middleware.AuthJWT(jwtSecret), middleware.RequireRole(model.UserRoleAdmin))
 	admin.GET("/payments", middleware.ValidateQuery[validation.PaymentListQuery](), paymentHandler.AdminIndex)
 	admin.GET("/payments/:id", middleware.ValidateURI[validation.PaymentIDParam](), paymentHandler.AdminShow)
+	admin.POST("/payments/:id/refund", middleware.ValidateURI[validation.PaymentIDParam](), paymentHandler.Refund)
 }
