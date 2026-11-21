@@ -80,8 +80,8 @@ func (s *PaymentService) AdminGetPaymentByID(ctx context.Context, id string) (*m
 	return payment, nil
 }
 
-func (s *PaymentService) Refund(ctx context.Context, paymentID string) error {
-	if err := s.paymentRepository.Refund(ctx, paymentID); err != nil {
+func (s *PaymentService) Refund(ctx context.Context, paymentID, adminID string) error {
+	if err := s.paymentRepository.Refund(ctx, paymentID, adminID); err != nil {
 		if errors.Is(err, repository.ErrPaymentNotRefundable) {
 			return &AppError{
 				Code:    ErrConflict,

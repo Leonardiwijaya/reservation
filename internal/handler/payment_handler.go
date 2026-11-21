@@ -139,7 +139,13 @@ func (h *PaymentHandler) Refund(c *gin.Context) {
 		return
 	}
 
-	if err := h.paymentService.Refund(c.Request.Context(), uriReq.ID); err != nil {
+	adminID := middleware.GetUserID(c)
+
+	if err := h.paymentService.Refund(
+		c.Request.Context(),
+		uriReq.ID,
+		adminID,
+	); err != nil {
 		handleServiceError(c, err, "failed to refund", "payment not found")
 		return
 	}

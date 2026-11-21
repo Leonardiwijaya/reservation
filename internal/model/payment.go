@@ -24,6 +24,7 @@ type Payment struct {
 	Status     string     `gorm:"type:varchar(20);not null;default:pending" json:"status"`
 	PaidAt     *time.Time `json:"paid_at"`
 	RefundedAt *time.Time `json:"refunded_at"`
+	RefundedBy *string    `gorm:"type:uuid" json:"refunded_by"`
 	CreatedAt  time.Time  `json:"created_at"`
 	UpdatedAt  time.Time  `json:"updated_at"`
 }

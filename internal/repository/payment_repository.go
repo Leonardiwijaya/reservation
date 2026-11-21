@@ -48,6 +48,7 @@ func (r *PaymentRepository) FindAll(ctx context.Context, filter PaymentFilter) (
             p.status,
             p.paid_at,
 			p.refunded_at,
+			p.refunded_by,
             p.created_at,
             p.updated_at
         FROM payments p
@@ -84,6 +85,7 @@ func (r *PaymentRepository) FindAll(ctx context.Context, filter PaymentFilter) (
 			&payment.Status,
 			&payment.PaidAt,
 			&payment.RefundedAt,
+			&payment.RefundedBy,
 			&payment.CreatedAt,
 			&payment.UpdatedAt,
 		); err != nil {
@@ -123,7 +125,8 @@ func (r *PaymentRepository) FindByID(ctx context.Context, id string, userID stri
             p.method,
             p.status,
             p.paid_at,
-			P.refunded_at,
+			p.refunded_at,
+			p.refunded_by,
             p.created_at,
             p.updated_at
         FROM payments p
@@ -138,6 +141,7 @@ func (r *PaymentRepository) FindByID(ctx context.Context, id string, userID stri
 		&payment.Status,
 		&payment.PaidAt,
 		&payment.RefundedAt,
+		&payment.RefundedBy,
 		&payment.CreatedAt,
 		&payment.UpdatedAt,
 	)
@@ -243,6 +247,7 @@ func (r *PaymentRepository) AdminFindAll(ctx context.Context, filter PaymentFilt
             p.status,
             p.paid_at,
 			P.refunded_at,
+			P.refunded_by,
             p.created_at,
             p.updated_at
         FROM payments p
@@ -276,6 +281,7 @@ func (r *PaymentRepository) AdminFindAll(ctx context.Context, filter PaymentFilt
 			&payment.Status,
 			&payment.PaidAt,
 			&payment.RefundedAt,
+			&payment.RefundedBy,
 			&payment.CreatedAt,
 			&payment.UpdatedAt,
 		); err != nil {
@@ -325,6 +331,7 @@ func (r *PaymentRepository) AdminFindByID(ctx context.Context, id string) (*mode
             status,
             paid_at,
 			refunded_at,
+			refunded_by,
             created_at,
             updated_at
         FROM payments
@@ -337,6 +344,7 @@ func (r *PaymentRepository) AdminFindByID(ctx context.Context, id string) (*mode
 		&payment.Status,
 		&payment.PaidAt,
 		&payment.RefundedAt,
+		&payment.RefundedBy,
 		&payment.CreatedAt,
 		&payment.UpdatedAt,
 	)
@@ -348,7 +356,7 @@ func (r *PaymentRepository) AdminFindByID(ctx context.Context, id string) (*mode
 	return &payment, nil
 }
 
-func (r *PaymentRepository) Refund(ctx context.Context, paymentID string) error {
+func (r *PaymentRepository) Refund(ctx context.Context, paymentID, adminID string) error {
 	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var payment model.Payment
 
@@ -372,8 +380,9 @@ func (r *PaymentRepository) Refund(ctx context.Context, paymentID string) error 
 
 		if err := tx.Model(&payment).Updates(map[string]interface{}{
 			"status":      model.PaymentStatusRefunded,
-			"updated_at":  time.Now(),
 			"refunded_at": time.Now(),
+			"refunded_by": adminID,
+			"updated_at":  time.Now(),
 		}).Error; err != nil {
 			return err
 		}
