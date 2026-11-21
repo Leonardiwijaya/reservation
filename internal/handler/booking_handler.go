@@ -99,7 +99,7 @@ func (h *BookingHandler) GetBookingByID(c *gin.Context) {
 	)
 
 	if err != nil {
-		handleServiceError(c, err, "failed to retrieve bookings", "room not found")
+		handleServiceError(c, err, "failed to retrieve bookings", "booking not found")
 		return
 	}
 

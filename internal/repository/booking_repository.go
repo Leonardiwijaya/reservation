@@ -349,14 +349,13 @@ func (r *BookingRepository) CancelBooking(ctx context.Context, id string, userID
 		}
 
 		if booking.Status == model.BookingStatusConfirmed {
-
 			var checkInStarted bool
 
 			if err := tx.Raw(`
-				SELECT check_in <= CURRENT_DATE
-				FROM bookings
-				WHERE id = ?
-			`, booking.ID).Scan(&checkInStarted).Error; err != nil {
+                SELECT check_in <= CURRENT_DATE
+                FROM bookings
+                WHERE id = ?
+            `, booking.ID).Scan(&checkInStarted).Error; err != nil {
 				return err
 			}
 
@@ -365,8 +364,21 @@ func (r *BookingRepository) CancelBooking(ctx context.Context, id string, userID
 			}
 		}
 
-		return tx.Model(&booking).
-			Update("status", model.BookingStatusCancelled).Error
+		if err := tx.Model(&booking).
+			Update("status", model.BookingStatusCancelled).Error; err != nil {
+			return err
+		}
+
+		if err := tx.Model(&model.Payment{}).
+			Where("booking_id = ? AND status = ?", booking.ID, model.PaymentStatusPending).
+			Updates(map[string]interface{}{
+				"status":     model.PaymentStatusExpired,
+				"updated_at": gorm.Expr("NOW()"),
+			}).Error; err != nil {
+			return err
+		}
+
+		return nil
 	})
 }
 
@@ -385,25 +397,73 @@ func (r *BookingRepository) CancelBookingByAdmin(ctx context.Context, id string)
 			return ErrInvalidBookingStatusTransition
 		}
 
-		return tx.Model(&booking).
-			Update("status", model.BookingStatusCancelled).Error
+		if err := tx.Model(&booking).
+			Update("status", model.BookingStatusCancelled).Error; err != nil {
+			return err
+		}
+
+		if err := tx.Model(&model.Payment{}).
+			Where("booking_id = ? AND status = ?", booking.ID, model.PaymentStatusPending).
+			Updates(map[string]interface{}{
+				"status":     model.PaymentStatusExpired,
+				"updated_at": gorm.Expr("NOW()"),
+			}).Error; err != nil {
+			return err
+		}
+
+		return nil
 	})
 }
 
 func (r *BookingRepository) ExpirePendingBookings(ctx context.Context) (int64, error) {
-	result := r.db.WithContext(ctx).
-		Model(&model.Booking{}).
-		Where(
-			"status = ? AND expires_at IS NOT NULL AND expires_at <= NOW()",
-			model.BookingStatusPending,
-		).
-		Update("status", model.BookingStatusCancelled)
+	var bookingIDs []string
 
-	if result.Error != nil {
-		return 0, result.Error
+	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		// 1. Ambil booking yang sudah expired dan lock row-nya
+		if err := tx.
+			Model(&model.Booking{}).
+			Clauses(clause.Locking{Strength: "UPDATE"}).
+			Where(
+				"status = ? AND expires_at IS NOT NULL AND expires_at <= NOW()",
+				model.BookingStatusPending,
+			).
+			Pluck("id", &bookingIDs).Error; err != nil {
+			return err
+		}
+
+		if len(bookingIDs) == 0 {
+			return nil
+		}
+
+		// 2. Ubah booking menjadi cancelled
+		if err := tx.Model(&model.Booking{}).
+			Where("id IN ?", bookingIDs).
+			Update("status", model.BookingStatusCancelled).Error; err != nil {
+			return err
+		}
+
+		// 3. Ubah payment pending menjadi expired
+		if err := tx.Model(&model.Payment{}).
+			Where(
+				"booking_id IN ? AND status = ?",
+				bookingIDs,
+				model.PaymentStatusPending,
+			).
+			Updates(map[string]interface{}{
+				"status":     model.PaymentStatusExpired,
+				"updated_at": gorm.Expr("NOW()"),
+			}).Error; err != nil {
+			return err
+		}
+
+		return nil
+	})
+
+	if err != nil {
+		return 0, err
 	}
 
-	return result.RowsAffected, nil
+	return int64(len(bookingIDs)), nil
 }
 
 func (r *BookingRepository) CompleteBookings(ctx context.Context) (int64, error) {
