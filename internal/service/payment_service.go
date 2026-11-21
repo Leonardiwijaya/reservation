@@ -6,6 +6,7 @@ import (
 	"reservation/internal/model"
 	"reservation/internal/pagination"
 	"reservation/internal/repository"
+	"time"
 )
 
 type PaymentService struct {
@@ -92,4 +93,29 @@ func (s *PaymentService) Refund(ctx context.Context, paymentID string) error {
 	}
 
 	return nil
+}
+
+func (s *PaymentService) GetSummary(ctx context.Context, startDate, endDate string) (*repository.PaymentSummary, error) {
+	if startDate != "" && endDate != "" {
+		start, err := time.Parse("2006-01-02", startDate)
+		if err != nil {
+			return nil, ErrInvalidInput
+		}
+
+		end, err := time.Parse("2006-01-02", endDate)
+		if err != nil {
+			return nil, ErrInvalidInput
+		}
+
+		if start.After(end) {
+			return nil, ErrInvalidInput
+		}
+	}
+
+	summary, err := s.paymentRepository.GetSummary(ctx, startDate, endDate)
+	if err != nil {
+		return nil, TranslateDatabaseError(err)
+	}
+
+	return summary, nil
 }

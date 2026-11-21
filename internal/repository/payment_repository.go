@@ -27,6 +27,17 @@ type PaymentFilter struct {
 	Status string
 }
 
+type PaymentSummary struct {
+	TotalTransactions   int     `json:"total_transactions"`
+	TotalPaid           int     `json:"total_paid"`
+	TotalRefunded       int     `json:"total_refunded"`
+	TotalPending        int     `json:"total_pending"`
+	TotalFailed         int     `json:"total_failed"`
+	GrossRevenue        float64 `json:"gross_revenue"`
+	TotalRefundedAmount float64 `json:"total_refunded_amount"`
+	NetRevenue          float64 `json:"net_revenue"`
+}
+
 func (r *PaymentRepository) FindAll(ctx context.Context, filter PaymentFilter) ([]model.Payment, error) {
 	query := `
         SELECT
@@ -369,4 +380,45 @@ func (r *PaymentRepository) Refund(ctx context.Context, paymentID string) error 
 
 		return nil
 	})
+}
+
+func (r *PaymentRepository) GetSummary(
+	ctx context.Context,
+	startDate, endDate string,
+) (*PaymentSummary, error) {
+	var summary PaymentSummary
+
+	err := r.sqlDB.QueryRowContext(ctx, `
+		SELECT
+			COUNT(*) AS total_transactions,
+			COUNT(*) FILTER (WHERE status = 'paid') AS total_paid,
+			COUNT(*) FILTER (WHERE status = 'refunded') AS total_refunded,
+			COUNT(*) FILTER (WHERE status = 'pending') AS total_pending,
+			COUNT(*) FILTER (WHERE status = 'failed') AS total_failed,
+			COALESCE(SUM(amount) FILTER (WHERE status IN ('paid', 'refunded')), 0) AS gross_revenue,
+			COALESCE(SUM(amount) FILTER (WHERE status = 'refunded'), 0) AS total_refunded_amount,
+			COALESCE(SUM(amount) FILTER (WHERE status = 'paid'), 0) AS net_revenue
+		FROM payments
+		WHERE
+			($1 = '' OR created_at >= $1::date)
+			AND ($2 = '' OR created_at < ($2::date + INTERVAL '1 day'))
+	`,
+		startDate,
+		endDate,
+	).Scan(
+		&summary.TotalTransactions,
+		&summary.TotalPaid,
+		&summary.TotalRefunded,
+		&summary.TotalPending,
+		&summary.TotalFailed,
+		&summary.GrossRevenue,
+		&summary.TotalRefundedAmount,
+		&summary.NetRevenue,
+	)
+
+	if err != nil {
+		return nil, err
+	}
+
+	return &summary, nil
 }

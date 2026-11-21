@@ -148,3 +148,24 @@ func (h *PaymentHandler) Refund(c *gin.Context) {
 		"message": "payment refunded successfully",
 	})
 }
+
+func (h *PaymentHandler) AdminSummary(c *gin.Context) {
+	query, ok := getValidatedRequest[validation.PaymentSummaryQuery](c)
+	if !ok {
+		return
+	}
+
+	summary, err := h.paymentService.GetSummary(
+		c.Request.Context(),
+		query.StartDate,
+		query.EndDate,
+	)
+	if err != nil {
+		handleServiceError(c, err, "failed to get payment summary", "")
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"data": summary,
+	})
+}
