@@ -60,12 +60,15 @@ func main() {
 		fmt.Println(route.Method, route.Path)
 	}
 
-	ctx, stop := signal.NotifyContext(
+	signalCtx, stop := signal.NotifyContext(
 		context.Background(),
 		os.Interrupt,
 		syscall.SIGTERM,
 	)
 	defer stop()
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
 
 	bookingWorker := worker.NewBookingWorker(bookingService)
 
@@ -90,19 +93,23 @@ func main() {
 	}()
 
 	select {
-	case <-ctx.Done():
+	case <-signalCtx.Done():
 		slog.Info("shutdown signal received")
 
 	case err := <-serverErr:
 		slog.Error("HTTP server error", "error", err)
 	}
 
-	shutdownCtx, cancel := context.WithTimeout(
+	// Stop worker
+	cancel()
+
+	shutdownCtx, shutdownCancel := context.WithTimeout(
 		context.Background(),
 		10*time.Second,
 	)
-	defer cancel()
+	defer shutdownCancel()
 
+	// Shutdown HTTP server
 	if err := server.Shutdown(shutdownCtx); err != nil {
 		slog.Error("HTTP server shutdown error", "error", err)
 
@@ -111,7 +118,14 @@ func main() {
 		}
 	}
 
-	<-workerDone
+	// Wait for worker
+	select {
+	case <-workerDone:
+		slog.Info("booking worker stopped")
+
+	case <-shutdownCtx.Done():
+		slog.Error("booking worker shutdown timeout")
+	}
 
 	slog.Info("application stopped")
 }

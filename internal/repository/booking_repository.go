@@ -427,6 +427,7 @@ func (r *BookingRepository) ExpirePendingBookings(ctx context.Context) (int64, e
 				"status = ? AND expires_at IS NOT NULL AND expires_at <= NOW()",
 				model.BookingStatusPending,
 			).
+			Order("id ASC").
 			Pluck("id", &bookingIDs).Error; err != nil {
 			return err
 		}
@@ -467,17 +468,39 @@ func (r *BookingRepository) ExpirePendingBookings(ctx context.Context) (int64, e
 }
 
 func (r *BookingRepository) CompleteBookings(ctx context.Context) (int64, error) {
-	result := r.db.WithContext(ctx).
-		Model(&model.Booking{}).
-		Where(
-			"status = ? AND check_out < CURRENT_DATE",
-			model.BookingStatusConfirmed,
-		).
-		Update("status", model.BookingStatusCompleted)
+	var bookingIDs []string
 
-	if result.Error != nil {
-		return 0, result.Error
+	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		// 1. Lock confirmed bookings that have completed their stay
+		if err := tx.
+			Model(&model.Booking{}).
+			Clauses(clause.Locking{Strength: "UPDATE"}).
+			Where(
+				"status = ? AND check_out < CURRENT_DATE",
+				model.BookingStatusConfirmed,
+			).
+			Order("id ASC").
+			Pluck("id", &bookingIDs).Error; err != nil {
+			return err
+		}
+
+		if len(bookingIDs) == 0 {
+			return nil
+		}
+
+		// 2. Update booking status
+		if err := tx.Model(&model.Booking{}).
+			Where("id IN ?", bookingIDs).
+			Update("status", model.BookingStatusCompleted).Error; err != nil {
+			return err
+		}
+
+		return nil
+	})
+
+	if err != nil {
+		return 0, err
 	}
 
-	return result.RowsAffected, nil
+	return int64(len(bookingIDs)), nil
 }

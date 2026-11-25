@@ -36,6 +36,10 @@ func (w *BookingWorker) Start(ctx context.Context) {
 				log.Printf("expired %d pending bookings", expiredCount)
 			}
 
+			if ctx.Err() != nil {
+				return
+			}
+
 			// Complete confirmed bookings
 			completedCount, err := w.bookingService.CompleteBookings(ctx)
 			if err != nil {
