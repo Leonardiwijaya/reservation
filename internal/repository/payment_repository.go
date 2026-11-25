@@ -166,34 +166,34 @@ func (r *PaymentRepository) Pay(ctx context.Context, id string, userID string) e
 	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var payment model.Payment
 
-		// 1. Lock payment
-		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+		// 1. Get booking ID using payment ID
+		if err := tx.Select("booking_id").
 			First(&payment, "id = ?", id).Error; err != nil {
 			return err
 		}
 
-		// 2. Lock booking and verify ownership
 		var booking model.Booking
 
+		// 2. Lock booking and verify ownership
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
 			First(&booking, "id = ? AND user_id = ?", payment.BookingID, userID).Error; err != nil {
 			return err
 		}
 
-		// 3. Check payment and booking status
-		if payment.Status != model.PaymentStatusPending ||
-			booking.Status != model.BookingStatusPending {
-			return ErrPaymentNotPayable
+		// 3. Lock payment using payment ID
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+			First(&payment, "id = ?", id).Error; err != nil {
+			return err
 		}
 
 		// 4. Check booking expiration
 		var expired bool
 
 		if err := tx.Raw(`
-            SELECT expires_at IS NULL OR expires_at <= NOW()
-            FROM bookings
-            WHERE id = ?
-        `, booking.ID).Scan(&expired).Error; err != nil {
+			SELECT expires_at IS NULL OR expires_at <= NOW()
+			FROM bookings
+			WHERE id = ?
+		`, booking.ID).Scan(&expired).Error; err != nil {
 			return err
 		}
 
