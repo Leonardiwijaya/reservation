@@ -45,6 +45,13 @@ func main() {
 		log.Fatal(err)
 	}
 
+	sqlDB, err := db.DB()
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	database.LogConnectionStats(sqlDB)
+
 	defer func() {
 		if err := database.ClosePostgres(db); err != nil {
 			slog.Error("failed to close database connection", "error", err)
@@ -69,6 +76,8 @@ func main() {
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
+
+	go database.StartConnectionStats(ctx, sqlDB)
 
 	bookingWorker := worker.NewBookingWorker(bookingService)
 
