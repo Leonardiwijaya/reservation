@@ -61,9 +61,16 @@ func main() {
 	bookingRepository := repository.NewBookingRepository(db)
 	bookingService := service.NewBookingService(bookingRepository)
 
-	r := route.SetupRouter(db, cfg)
+	router, err := route.SetupRouter(db, cfg)
+	if err != nil {
+		log.Fatal(err)
+	}
 
-	for _, route := range r.Routes() {
+	if err := router.Run(":8080"); err != nil {
+		log.Fatal(err)
+	}
+
+	for _, route := range router.Routes() {
 		fmt.Println(route.Method, route.Path)
 	}
 
@@ -90,7 +97,7 @@ func main() {
 
 	server := &http.Server{
 		Addr:    ":8080",
-		Handler: r,
+		Handler: router,
 	}
 
 	serverErr := make(chan error, 1)
