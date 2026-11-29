@@ -16,7 +16,10 @@ import (
 func SetupRouter(db *gorm.DB, redisClient *redis.Client, cfg config.Config) (*gin.Engine, error) {
 	gin.SetMode(cfg.GinMode)
 
-	router := gin.Default()
+	router := gin.New()
+
+	router.Use(gin.Recovery())
+
 	router.Use(cors.New(cors.Config{
 		AllowOrigins: cfg.AllowedOrigins,
 		AllowMethods: []string{
@@ -46,6 +49,7 @@ func SetupRouter(db *gorm.DB, redisClient *redis.Client, cfg config.Config) (*gi
 
 	router.Use(middleware.SecurityHeaders())
 	router.Use(middleware.RequestID())
+	router.Use(middleware.RequestLogger())
 	api := router.Group("/api")
 	api.Use(
 		middleware.RateLimit(

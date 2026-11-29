@@ -12,8 +12,6 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/joho/godotenv"
-
 	"reservation/internal/config"
 	"reservation/internal/database"
 	"reservation/internal/logger"
@@ -33,6 +31,8 @@ func main() {
 		log.Fatal(err)
 	}
 
+	slog.SetDefault(logger.New(cfg.GinMode))
+
 	redisClient, err := redis.NewRedis(
 		context.Background(),
 		cfg.RedisURL,
@@ -48,12 +48,6 @@ func main() {
 			slog.Error("failed to close redis connection", "error", err)
 		}
 	}()
-
-	slog.SetDefault(logger.New())
-
-	if err := godotenv.Load(); err != nil {
-		log.Fatal(err)
-	}
 
 	databaseURL := os.Getenv("DATABASE_URL")
 
