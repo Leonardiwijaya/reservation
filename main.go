@@ -17,6 +17,7 @@ import (
 	"reservation/internal/config"
 	"reservation/internal/database"
 	"reservation/internal/logger"
+	"reservation/internal/redis"
 	"reservation/internal/repository"
 	"reservation/internal/route"
 	"reservation/internal/service"
@@ -31,6 +32,22 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
+
+	redisClient, err := redis.NewRedis(
+		context.Background(),
+		cfg.RedisURL,
+		cfg.RedisPassword,
+		cfg.RedisDB,
+	)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	defer func() {
+		if err := redisClient.Close(); err != nil {
+			slog.Error("failed to close redis connection", "error", err)
+		}
+	}()
 
 	slog.SetDefault(logger.New())
 
@@ -61,12 +78,8 @@ func main() {
 	bookingRepository := repository.NewBookingRepository(db)
 	bookingService := service.NewBookingService(bookingRepository)
 
-	router, err := route.SetupRouter(db, cfg)
+	router, err := route.SetupRouter(db, redisClient, cfg)
 	if err != nil {
-		log.Fatal(err)
-	}
-
-	if err := router.Run(":8080"); err != nil {
 		log.Fatal(err)
 	}
 
@@ -96,8 +109,12 @@ func main() {
 	}()
 
 	server := &http.Server{
-		Addr:    ":8080",
-		Handler: router,
+		Addr:              ":8080",
+		Handler:           router,
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       10 * time.Second,
+		WriteTimeout:      15 * time.Second,
+		IdleTimeout:       60 * time.Second,
 	}
 
 	serverErr := make(chan error, 1)
