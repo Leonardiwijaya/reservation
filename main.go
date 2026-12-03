@@ -12,6 +12,7 @@ import (
 	"syscall"
 	"time"
 
+	_ "reservation/docs"
 	"reservation/internal/config"
 	"reservation/internal/database"
 	"reservation/internal/logger"
@@ -23,6 +24,15 @@ import (
 	"reservation/internal/worker"
 )
 
+// @title Reservation API
+// @version 1.0
+// @description REST API for room reservation and booking management.
+
+// @host localhost:8080
+
+// @securityDefinitions.apikey BearerAuth
+// @in header
+// @name Authorization
 func main() {
 	validation.RegisterFieldNames()
 

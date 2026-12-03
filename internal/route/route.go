@@ -11,6 +11,8 @@ import (
 	"github.com/gin-contrib/cors"
 	"github.com/gin-gonic/gin"
 	"github.com/redis/go-redis/v9"
+	swaggerFiles "github.com/swaggo/files"
+	ginSwagger "github.com/swaggo/gin-swagger"
 )
 
 func SetupRouter(db *gorm.DB, redisClient *redis.Client, cfg config.Config) (*gin.Engine, error) {
@@ -69,6 +71,10 @@ func SetupRouter(db *gorm.DB, redisClient *redis.Client, cfg config.Config) (*gi
 
 	router.GET("/health/live", healthHandler.Live)
 	router.GET("/health/ready", healthHandler.Ready)
+	router.GET(
+		"/swagger/*any",
+		ginSwagger.WrapHandler(swaggerFiles.Handler),
+	)
 
 	SetupAuthRoutes(api, db, redisClient, cfg.JWTSecret)
 	SetupBookingRoutes(api, db, redisClient, cfg.JWTSecret)

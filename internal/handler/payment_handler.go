@@ -20,6 +20,20 @@ func NewPaymentHandler(paymentService *service.PaymentService) *PaymentHandler {
 	}
 }
 
+// Index godoc
+// @Summary Get user payments
+// @Description Get a paginated list of payments belonging to the authenticated user.
+// @Tags Payments
+// @Produce json
+// @Param page query int false "Page number" minimum(1)
+// @Param limit query int false "Items per page" minimum(1) maximum(100)
+// @Param status query string false "Payment status" Enums(pending, paid, failed, expired, refunded)
+// @Success 200 {object} map[string]interface{}
+// @Failure 400 {object} map[string]interface{}
+// @Failure 401 {object} map[string]interface{}
+// @Failure 500 {object} map[string]interface{}
+// @Security BearerAuth
+// @router /api/payments [get]
 func (h *PaymentHandler) Index(c *gin.Context) {
 	userID := middleware.GetUserID(c)
 
@@ -49,6 +63,19 @@ func (h *PaymentHandler) Index(c *gin.Context) {
 	})
 }
 
+// Show godoc
+// @Summary Get payment by ID
+// @Description Get payment details belonging to the authenticated user.
+// @Tags Payments
+// @Produce json
+// @Param id path string true "Payment ID" format(uuid)
+// @Success 200 {object} model.Payment
+// @Failure 400 {object} map[string]interface{}
+// @Failure 401 {object} map[string]interface{}
+// @Failure 404 {object} map[string]interface{}
+// @Failure 500 {object} map[string]interface{}
+// @Security BearerAuth
+// @router /api/payments/{id} [get]
 func (h *PaymentHandler) Show(c *gin.Context) {
 	userID := middleware.GetUserID(c)
 
@@ -70,6 +97,20 @@ func (h *PaymentHandler) Show(c *gin.Context) {
 	c.JSON(http.StatusOK, payment)
 }
 
+// Pay godoc
+// @Summary Pay for a booking
+// @Description Process payment for the authenticated user's booking.
+// @Tags Payments
+// @Produce json
+// @Param id path string true "Payment ID" format(uuid)
+// @Success 200 {object} map[string]interface{}
+// @Failure 400 {object} map[string]interface{}
+// @Failure 401 {object} map[string]interface{}
+// @Failure 404 {object} map[string]interface{}
+// @Failure 409 {object} map[string]interface{}
+// @Failure 500 {object} map[string]interface{}
+// @Security BearerAuth
+// @router /api/payments/{id}/pay [post]
 func (h *PaymentHandler) Pay(c *gin.Context) {
 	userID := middleware.GetUserID(c)
 
@@ -88,6 +129,21 @@ func (h *PaymentHandler) Pay(c *gin.Context) {
 	})
 }
 
+// AdminIndex godoc
+// @Summary Get all payments
+// @Description Get a paginated list of all payments. Admin only.
+// @Tags Admin Payments
+// @Produce json
+// @Param page query int false "Page number" minimum(1)
+// @Param limit query int false "Items per page" minimum(1) maximum(100)
+// @Param status query string false "Payment status" Enums(pending, paid, failed, expired, refunded)
+// @Success 200 {object} map[string]interface{}
+// @Failure 400 {object} map[string]interface{}
+// @Failure 401 {object} map[string]interface{}
+// @Failure 403 {object} map[string]interface{}
+// @Failure 500 {object} map[string]interface{}
+// @Security BearerAuth
+// @router /api/admin/payments [get]
 func (h *PaymentHandler) AdminIndex(c *gin.Context) {
 	query, ok := getValidatedRequest[validation.PaymentListQuery](c)
 	if !ok {
@@ -113,6 +169,20 @@ func (h *PaymentHandler) AdminIndex(c *gin.Context) {
 	})
 }
 
+// AdminShow godoc
+// @Summary Get payment details
+// @Description Get payment details by ID. Admin only.
+// @Tags Admin Payments
+// @Produce json
+// @Param id path string true "Payment ID" format(uuid)
+// @Success 200 {object} map[string]interface{}
+// @Failure 400 {object} map[string]interface{}
+// @Failure 401 {object} map[string]interface{}
+// @Failure 403 {object} map[string]interface{}
+// @Failure 404 {object} map[string]interface{}
+// @Failure 500 {object} map[string]interface{}
+// @Security BearerAuth
+// @router /api/admin/payments/{id} [get]
 func (h *PaymentHandler) AdminShow(c *gin.Context) {
 	uriReq, ok := getValidatedRequest[validation.PaymentIDParam](c)
 	if !ok {
@@ -133,6 +203,21 @@ func (h *PaymentHandler) AdminShow(c *gin.Context) {
 	})
 }
 
+// Refund godoc
+// @Summary Refund payment
+// @Description Refund a payment. Admin only.
+// @Tags Admin Payments
+// @Produce json
+// @Param id path string true "Payment ID" format(uuid)
+// @Success 200 {object} map[string]interface{}
+// @Failure 400 {object} map[string]interface{}
+// @Failure 401 {object} map[string]interface{}
+// @Failure 403 {object} map[string]interface{}
+// @Failure 404 {object} map[string]interface{}
+// @Failure 409 {object} map[string]interface{}
+// @Failure 500 {object} map[string]interface{}
+// @Security BearerAuth
+// @router /api/admin/payments/{id}/refund [post]
 func (h *PaymentHandler) Refund(c *gin.Context) {
 	uriReq, ok := getValidatedRequest[validation.PaymentIDParam](c)
 	if !ok {
@@ -155,6 +240,20 @@ func (h *PaymentHandler) Refund(c *gin.Context) {
 	})
 }
 
+// AdminSummary godoc
+// @Summary Get payment summary
+// @Description Get payment summary within an optional date range. Admin only.
+// @Tags Admin Payments
+// @Produce json
+// @Param start_date query string false "Start date (YYYY-MM-DD)"
+// @Param end_date query string false "End date (YYYY-MM-DD)"
+// @Success 200 {object} map[string]interface{}
+// @Failure 400 {object} map[string]interface{}
+// @Failure 401 {object} map[string]interface{}
+// @Failure 403 {object} map[string]interface{}
+// @Failure 500 {object} map[string]interface{}
+// @Security BearerAuth
+// @router /api/admin/payments/summary [get]
 func (h *PaymentHandler) AdminSummary(c *gin.Context) {
 	query, ok := getValidatedRequest[validation.PaymentSummaryQuery](c)
 	if !ok {
@@ -176,6 +275,17 @@ func (h *PaymentHandler) AdminSummary(c *gin.Context) {
 	})
 }
 
+// AdminReconciliation godoc
+// @Summary Get payment reconciliation
+// @Description Get payment reconciliation data. Admin only.
+// @Tags Admin Payments
+// @Produce json
+// @Success 200 {object} map[string]interface{}
+// @Failure 401 {object} map[string]interface{}
+// @Failure 403 {object} map[string]interface{}
+// @Failure 500 {object} map[string]interface{}
+// @Security BearerAuth
+// @router /api/admin/payments/reconciliation [get]
 func (h *PaymentHandler) AdminReconciliation(c *gin.Context) {
 	reconciliations, err := h.paymentService.GetReconciliation(
 		c.Request.Context(),

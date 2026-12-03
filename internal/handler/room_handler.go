@@ -21,6 +21,26 @@ func NewRoomHandler(roomService *service.RoomService) *RoomHandler {
 	}
 }
 
+// Index godoc
+// @Summary List rooms
+// @Description Get a paginated list of rooms with optional filters.
+// @Tags Rooms
+// @Security BearerAuth
+// @Produce json
+// @Param page query int false "Page number" default(1)
+// @Param limit query int false "Items per page" default(10)
+// @Param room_type_id query string false "Filter by room type UUID"
+// @Param min_price query number false "Minimum price per night"
+// @Param max_price query number false "Maximum price per night"
+// @Param search query string false "Search room number or name"
+// @Param status query string false "Room status" Enums(available, maintenance, inactive)
+// @Param check_in query string false "Check-in date (YYYY-MM-DD)"
+// @Param check_out query string false "Check-out date (YYYY-MM-DD)"
+// @Success 200 {object} map[string]interface{} "Rooms retrieved successfully"
+// @Failure 400 {object} map[string]string "Invalid query parameters"
+// @Failure 401 {object} map[string]string "Unauthorized"
+// @Failure 500 {object} map[string]string "Internal server error"
+// @router /api/rooms/ [get]
 func (h *RoomHandler) Index(c *gin.Context) {
 	req, ok := getValidatedRequest[validation.RoomListQuery](c)
 	if !ok {
@@ -57,6 +77,19 @@ func (h *RoomHandler) Index(c *gin.Context) {
 	})
 }
 
+// Show godoc
+// @Summary Get room
+// @Description Get room details by ID.
+// @Tags Rooms
+// @Security BearerAuth
+// @Produce json
+// @Param id path string true "Room ID (UUID)"
+// @Success 200 {object} map[string]interface{} "Room retrieved successfully"
+// @Failure 400 {object} map[string]string "Invalid room ID"
+// @Failure 401 {object} map[string]string "Unauthorized"
+// @Failure 404 {object} map[string]string "Room not found"
+// @Failure 500 {object} map[string]string "Internal server error"
+// @router /api/rooms/{id} [get]
 func (h *RoomHandler) Show(c *gin.Context) {
 	req, ok := getValidatedRequest[validation.RoomIDParam](c)
 	if !ok {
@@ -82,6 +115,21 @@ func (h *RoomHandler) Show(c *gin.Context) {
 	})
 }
 
+// Store godoc
+// @Summary Create room
+// @Description Create a new room. Admin access required.
+// @Tags Rooms
+// @Security BearerAuth
+// @Accept json
+// @Produce json
+// @Param request body validation.StoreRoomRequest true "Room data"
+// @Success 201 {object} map[string]string "Room created"
+// @Failure 400 {object} map[string]string "Invalid request"
+// @Failure 401 {object} map[string]string "Unauthorized"
+// @Failure 403 {object} map[string]string "Forbidden"
+// @Failure 409 {object} map[string]string "Room already exists or room type conflict"
+// @Failure 500 {object} map[string]string "Internal server error"
+// @router /api/rooms/ [post]
 func (h *RoomHandler) Store(c *gin.Context) {
 	req, ok := getValidatedRequest[validation.StoreRoomRequest](c)
 	if !ok {
@@ -115,6 +163,23 @@ func (h *RoomHandler) Store(c *gin.Context) {
 	})
 }
 
+// Update godoc
+// @Summary Update room
+// @Description Update an existing room. Admin access required.
+// @Tags Rooms
+// @Security BearerAuth
+// @Accept json
+// @Produce json
+// @Param id path string true "Room ID (UUID)"
+// @Param request body validation.UpdateRoomRequest true "Updated room data"
+// @Success 200 {object} map[string]string "Room updated"
+// @Failure 400 {object} map[string]string "Invalid request"
+// @Failure 401 {object} map[string]string "Unauthorized"
+// @Failure 403 {object} map[string]string "Forbidden"
+// @Failure 404 {object} map[string]string "Room not found"
+// @Failure 409 {object} map[string]string "Room update conflict"
+// @Failure 500 {object} map[string]string "Internal server error"
+// @router /api/rooms/{id} [put]
 func (h *RoomHandler) Update(c *gin.Context) {
 	uriReq, ok := getValidatedRequest[validation.RoomIDParam](c)
 	if !ok {
@@ -154,6 +219,21 @@ func (h *RoomHandler) Update(c *gin.Context) {
 	})
 }
 
+// Delete godoc
+// @Summary Delete room
+// @Description Delete an existing room. Admin access required.
+// @Tags Rooms
+// @Security BearerAuth
+// @Produce json
+// @Param id path string true "Room ID (UUID)"
+// @Success 200 {object} map[string]string "Room deleted"
+// @Failure 400 {object} map[string]string "Invalid room ID"
+// @Failure 401 {object} map[string]string "Unauthorized"
+// @Failure 403 {object} map[string]string "Forbidden"
+// @Failure 404 {object} map[string]string "Room not found"
+// @Failure 409 {object} map[string]string "Room cannot be deleted"
+// @Failure 500 {object} map[string]string "Internal server error"
+// @router /api/rooms/{id} [delete]
 func (h *RoomHandler) Delete(c *gin.Context) {
 	req, ok := getValidatedRequest[validation.RoomIDParam](c)
 	if !ok {
@@ -178,6 +258,21 @@ func (h *RoomHandler) Delete(c *gin.Context) {
 	})
 }
 
+// CheckAvailability godoc
+// @Summary Check room availability
+// @Description Check whether a room is available for the requested date range.
+// @Tags Rooms
+// @Security BearerAuth
+// @Produce json
+// @Param id path string true "Room ID (UUID)"
+// @Param check_in query string true "Check-in date (YYYY-MM-DD)"
+// @Param check_out query string true "Check-out date (YYYY-MM-DD)"
+// @Success 200 {object} map[string]interface{} "Room availability checked"
+// @Failure 400 {object} map[string]string "Invalid request"
+// @Failure 401 {object} map[string]string "Unauthorized"
+// @Failure 404 {object} map[string]string "Room not found"
+// @Failure 500 {object} map[string]string "Internal server error"
+// @router /api/rooms/{id}/availability [get]
 func (h *RoomHandler) CheckAvailability(c *gin.Context) {
 	req, ok := getValidatedRequest[validation.RoomIDParam](c)
 	if !ok {

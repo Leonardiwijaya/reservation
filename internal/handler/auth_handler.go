@@ -36,6 +36,18 @@ type LoginResponse struct {
 	TokenType   string `json:"token_type"`
 }
 
+// Register godoc
+// @Summary Register a new user
+// @Description Create a new user account.
+// @Tags Authentication
+// @Accept json
+// @Produce json
+// @Param request body validation.RegisterRequest true "Registration data"
+// @Success 201 {object} map[string]interface{} "User registered successfully"
+// @Failure 400 {object} map[string]string "Invalid user input"
+// @Failure 409 {object} map[string]string "Email already used"
+// @Failure 500 {object} map[string]string "Internal server error"
+// @router /api/auth/register [post]
 func (h *AuthHandler) Register(c *gin.Context) {
 	req, ok := getValidatedRequest[validation.RegisterRequest](c)
 	if !ok {
@@ -78,6 +90,18 @@ func (h *AuthHandler) Register(c *gin.Context) {
 	})
 }
 
+// Login godoc
+// @Summary Login user
+// @Description Authenticate user and return an access token.
+// @Tags Authentication
+// @Accept json
+// @Produce json
+// @Param request body validation.LoginRequest true "Login credentials"
+// @Success 200 {object} map[string]interface{} "Login successful"
+// @Failure 400 {object} map[string]string "Invalid user input"
+// @Failure 401 {object} map[string]string "Invalid credentials"
+// @Failure 500 {object} map[string]string "Internal server error"
+// @router /api/auth/login [post]
 func (h *AuthHandler) Login(c *gin.Context) {
 	req, ok := getValidatedRequest[validation.LoginRequest](c)
 	if !ok {
