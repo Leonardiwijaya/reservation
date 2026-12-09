@@ -3,9 +3,10 @@ package service
 import "errors"
 
 var (
-	ErrInvalidInput = errors.New("invalid input")
-	ErrConflict     = errors.New("resource conflict")
-	ErrNotFound     = errors.New("resource not found")
+	ErrInvalidInput        = errors.New("invalid input")
+	ErrConflict            = errors.New("resource conflict")
+	ErrNotFound            = errors.New("resource not found")
+	ErrInvalidRefreshToken = errors.New("invalid refresh token")
 )
 
 type AppError struct {

@@ -15,11 +15,12 @@ import (
 
 func SetupAuthRoutes(router *gin.RouterGroup, db *gorm.DB, redisClient *redis.Client, jwtSecret string) {
 
+	refreshTokenRepository := repository.NewRefreshTokenRepository(db)
 	userRepository := repository.NewUserRepository(db)
 
 	jwtService := service.NewJWTService(jwtSecret)
 
-	authService := service.NewAuthService(userRepository, jwtService)
+	authService := service.NewAuthService(userRepository, refreshTokenRepository, jwtService)
 
 	authHandler := handler.NewAuthHandler(authService)
 
@@ -28,4 +29,6 @@ func SetupAuthRoutes(router *gin.RouterGroup, db *gorm.DB, redisClient *redis.Cl
 	auth.POST("login", middleware.RateLimit(redisClient, "login", 5, time.Minute),
 		middleware.RateLimitByEmail(redisClient, "login_email", 10, 15*time.Minute, jwtSecret),
 		middleware.ValidateJSON[validation.LoginRequest](), authHandler.Login)
+	auth.POST("/refresh", middleware.ValidateJSON[validation.RefreshTokenRequest](), authHandler.Refresh)
+	auth.POST("/logout", middleware.ValidateJSON[validation.LogoutRequest](), authHandler.Logout)
 }

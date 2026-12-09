@@ -29,11 +29,18 @@ type UserResponse struct {
 }
 
 type LoginResponse struct {
-	ID          string `json:"id"`
-	Name        string `json:"name"`
-	Email       string `json:"email"`
-	AccessToken string `json:"access_token"`
-	TokenType   string `json:"token_type"`
+	ID           string `json:"id"`
+	Name         string `json:"name"`
+	Email        string `json:"email"`
+	AccessToken  string `json:"access_token"`
+	RefreshToken string `json:"refresh_token"`
+	TokenType    string `json:"token_type"`
+}
+
+type RefreshResponse struct {
+	AccessToken  string `json:"access_token"`
+	RefreshToken string `json:"refresh_token"`
+	TokenType    string `json:"token_type"`
 }
 
 // Register godoc
@@ -108,7 +115,7 @@ func (h *AuthHandler) Login(c *gin.Context) {
 		return
 	}
 
-	user, accessToken, err := h.authService.Login(
+	user, accessToken, refreshToken, err := h.authService.Login(
 		c.Request.Context(),
 		req.Email,
 		req.Password,
@@ -135,11 +142,53 @@ func (h *AuthHandler) Login(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{
 		"message": "login successful",
 		"data": LoginResponse{
-			ID:          user.ID,
-			Name:        user.Name,
-			Email:       user.Email,
-			AccessToken: accessToken,
-			TokenType:   "Bearer",
+			ID:           user.ID,
+			Name:         user.Name,
+			Email:        user.Email,
+			AccessToken:  accessToken,
+			RefreshToken: refreshToken,
+			TokenType:    "Bearer",
 		},
+	})
+}
+
+func (h *AuthHandler) Refresh(c *gin.Context) {
+	req, ok := getValidatedRequest[validation.RefreshTokenRequest](c)
+	if !ok {
+		return
+	}
+
+	accessToken, refreshToken, err := h.authService.Refresh(
+		c.Request.Context(),
+		req.RefreshToken,
+	)
+	if err != nil {
+		handleServiceError(c, err, "refresh token", "Invalid refresh token")
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"message": "token refreshed successfully",
+		"data": RefreshResponse{
+			AccessToken:  accessToken,
+			RefreshToken: refreshToken,
+			TokenType:    "Bearer",
+		},
+	})
+}
+
+func (h *AuthHandler) Logout(c *gin.Context) {
+	req, ok := getValidatedRequest[validation.LogoutRequest](c)
+	if !ok {
+		return
+	}
+
+	if err := h.authService.Logout(c.Request.Context(), req.RefreshToken); err != nil {
+		handleServiceError(c, err, "logout", "Invalid refresh token")
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"message": "Logout successful",
 	})
 }

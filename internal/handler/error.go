@@ -27,6 +27,11 @@ func handleServiceError(
 		return
 	}
 
+	if errors.Is(err, service.ErrInvalidRefreshToken) {
+		response.Error(c, http.StatusUnauthorized, "Invalid refresh token")
+		return
+	}
+
 	if errors.Is(err, sql.ErrNoRows) {
 		response.Error(c, http.StatusNotFound, notFoundMessage)
 		return
