@@ -16,3 +16,6 @@ migrate-force:
 	migrate -path ./migrations -database "$(DATABASE_URL)" force $(VERSION)
 db:
 	psql "$(DATABASE_URL)"
+
+migrate-test-up:
+	migrate -path migrations -database "$(TEST_DATABASE_URL)" up

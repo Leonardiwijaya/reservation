@@ -1,0 +1,17 @@
+
+.git
+.gitignore
+
+.env
+.env.*
+
+tmp/
+*.log
+
+bin/
+dist/
+coverage/
+
+Dockerfile*
+compose*.yaml
+docker-compose*.yml
